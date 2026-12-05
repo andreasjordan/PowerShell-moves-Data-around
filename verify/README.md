@@ -23,7 +23,7 @@ Everything needs the containers up — `start_demo.ps1`, or `04_docker_compose.s
 and must not sit in an interactive shell.
 
 ```powershell
-# everything, about four and a half minutes
+# everything, about four minutes
 .\verify\Invoke-Verify.ps1
 
 # one scenario
@@ -61,7 +61,7 @@ more than five minutes, and the whole run took 913 seconds. Without it the run t
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
-| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
+| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
 
 **`lib_grid.ps1` is the one file here that is not a scenario, and the missing number says so.** Every
 other script pairs with a `demo/NN_<name>.ps1`; a `07_` would promise a seventh demo that does not
@@ -74,7 +74,7 @@ and a hole in one of them shows. Nothing else in this folder would ever notice i
 `Remove-MdbCollection` is the tenth: demo 02's MongoDB bonus and the photoservice container call it,
 and no other verify script does.
 
-Five things about it worth knowing before changing it:
+Six things about it worth knowing before changing it:
 
 - **It builds its own fixture rather than using scenario data**, because the properties being checked
   have to be there deliberately: four different non-zero millisecond values, a `NULL` row,
@@ -89,6 +89,12 @@ Five things about it worth knowing before changing it:
 - **It is the one script whose output is not purely `PASS` and `FAIL` lines.** It takes the path
   without `-EnableException` on purpose, and that path writes a warning — so a `Query failed:` line
   appears mid-run. A line immediately before it says so, because otherwise it reads like a failure.
+- **Oracle has to stay the last provider in its list.** The block that hands a data reader to a
+  `Write-*Table` takes that reader from Oracle for all three targets, because Oracle is where a
+  reader that is left open does damage, and each provider's connection is closed when its own blocks
+  are done. Each case makes the function give up at one step and then asks the reader whether it is
+  closed. The step is part of the fact, so a call that fails somewhere else does not pass for it.
+  One way out has no case: that the source cannot describe its columns, which no real reader does.
 - **Its last Oracle block is two loops, and they must stay two, in that order.** ODP.NET damages a
   large CLOB while it is read if the garbage collector disposes a data reader of the same connection
   at that moment, and the driver leaves such readers behind by itself — `lib/README.md` says where.

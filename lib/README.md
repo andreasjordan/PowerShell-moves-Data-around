@@ -93,10 +93,16 @@ places, and three functions carry a line because of it:
 a two million character CLOB came back wrong, without the collection 23 and 24 of 60. The Oracle
 block of `verify/lib_grid.ps1` is those reads.
 
-The same is true of a reader from `Get-OraDataReader`. Hand it to a `Write-*Table`, which disposes
-it, or dispose it yourself. `SqlClient` and `Npgsql` have no such trap, because they allow one open
-reader on a connection: there a reader that was left open stops the very next query, with a message
-that says so.
+The same is true of a reader from `Get-OraDataReader`. Hand it to a `Write-*Table` or dispose it
+yourself. **A `Write-*Table` disposes the reader it was handed on every way out**, also when it gives
+up before the first row: the target is not there, the source cannot describe its columns, the target
+lacks one of them, the target cannot be truncated, the bulk copy cannot be set up. Each of those is
+an early `return` with its own `Dispose()` in front of it, so a new early `return` needs that line
+too. `Write-SqlTable` missed the last four and `Write-OraTable` the second, and an Oracle reader
+handed to either stayed open.
+
+`SqlClient` and `Npgsql` have no such trap, because they allow one open reader on a connection: there
+a reader that was left open stops the very next query, with a message that says so.
 
 ### Writing
 
