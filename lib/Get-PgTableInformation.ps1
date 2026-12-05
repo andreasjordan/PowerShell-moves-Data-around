@@ -15,7 +15,7 @@ function Get-PgTableInformation {
 
         if ($Table.Count -eq 0) {
             Write-PSFMessage -Level Verbose -Message "Getting list of tables in current schema"
-            $Table = Invoke-PgQuery -Query "SELECT table_name FROM information_schema.tables WHERE table_catalog = :database AND table_schema = 'public' AND table_type LIKE 'BASE_TABLE'" -ParameterValues @{ database = $Connection.Database } @queryParams | Sort-Object
+            $Table = Invoke-PgQuery -Query "SELECT table_name FROM information_schema.tables WHERE table_catalog = :database AND table_schema = 'public' AND table_type = 'BASE TABLE'" -ParameterValues @{ database = $Connection.Database } @queryParams | Sort-Object
         }
 
         foreach ($tbl in $Table) {
