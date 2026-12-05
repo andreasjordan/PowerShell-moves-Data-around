@@ -38,8 +38,7 @@ $runStarted = Get-Date
 # Check this machine
 # The setup owns WSL2 and this repository, and nothing else - so the things this script cannot
 # install are checked first and named all at once. It is also the only step that costs nothing when
-# it fails: a missing module is found in seconds rather than after a quarter of an hour of Oracle
-# starting up.
+# it fails: a missing module is found in seconds rather than several minutes into the run.
 Write-Step -Message 'Checking this machine for what the setup needs' -Duration 'a few seconds, plus a WSL2 boot'
 & $PSScriptRoot/00_check_host.ps1
 if ($LASTEXITCODE -ne 0) { throw 'this machine is missing something the setup needs - see above' }
@@ -127,9 +126,8 @@ if ($windowsTestFailed) {
 }
 
 # Stop the containers again
-# This script sets the machine up, it does not start a demo. The volumes exist now - Oracle's first
-# start is most of the time this script takes - so from here on, starting the containers is a minute
-# rather than a quarter of an hour. start_demo.ps1 is what you run when you want to demo.
+# This script sets the machine up, it does not start a demo. The volumes exist now, so from here on
+# starting the containers takes about a minute. start_demo.ps1 is what you run when you want to demo.
 #
 # Stopping here is what lets this script be run for both repositories one after the other: the
 # sibling's setup would otherwise find these containers holding every port it wants.
@@ -147,7 +145,7 @@ Stop-Process -InputObject $keepWsl2Alive -ErrorAction Ignore
 
 if ($windowsTestFailed) { throw 'failure in 06_test_connections.ps1 on Windows'}
 
-# The total, so that "the whole run takes about half an hour" in README.md stays a measurement
-# rather than a memory
+# The total, so that "the whole run takes about ten to fifteen minutes" in README.md stays a
+# measurement rather than a memory
 $total = (Get-Date) - $runStarted
 Write-Step -Message ('Finished in {0:0}:{1:00}. Run start_demo.ps1 when you want to demo.' -f [math]::Floor($total.TotalMinutes), $total.Seconds)

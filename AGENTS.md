@@ -284,13 +284,14 @@ verb families are:
 
 | Family | Purpose |
 | --- | --- |
-| `Connect-*Instance` | Open a connection (MinIO returns a `PSCustomObject` with script methods instead). |
+| `Connect-*Instance`, `Connect-KfkProducer`, `Connect-KfkConsumer` | Open a connection (MinIO returns a `PSCustomObject` with script methods instead, and Kafka has two clients rather than one connection). |
 | `Invoke-*Query` | Run a query and return the whole result in memory. |
 | `Read-*Query`, `Read-MdbCollection`, `Read-KfkTopic` | Run a query and stream the result row by row. |
 | `Get-*DataReader` | Return an open `DbDataReader` for streaming into a `Write-*Table`. |
 | `Write-*Table`, `Write-MdbCollection`, `Write-KfkTopic` | Bulk-load objects or a data reader into a table. |
 | `Import-*Table` / `Export-*Table` | File to table and table to file. |
 | `Get-*TableInformation` | Row count and size per table. |
+| `Remove-MdbCollection`, `Remove-KfkTopic` | Drop a collection or a topic. |
 | `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download and load the driver DLLs from nuget.org. |
 | `Get-MioFile`, `Get-MioFileList`, `Set-MioFile`, `Remove-MioFile` | Object storage operations. |
 
@@ -546,3 +547,4 @@ A scenario touches all of these. Miss one and the repository is inconsistent.
 6. `demo/init_<name>.ps1` if the scenario needs more than one connection
 7. The connection check in `06_test_connections.ps1` if a new database or user is involved
 8. **The `### <Name>` section under "Demo scenarios" in `README.md`**
+9. `verify/NN_<name>.ps1`, numbered to match the demo — see `verify/README.md`

@@ -75,7 +75,7 @@ you like:
 | `modules.txt` | The list of PowerShell modules the demos need. Both installs read it. |
 | `start_demo.ps1` | Starts the containers and keeps them running. This is what you run before a demo. |
 | `data/` | One directory per scenario for the sample data. The generated and downloaded files are not part of the repository. |
-| `demo/` | The demo scripts, plus an `init_<scenario>.ps1` per scenario that opens the needed connections. |
+| `demo/` | The demo scripts, plus an `init_<scenario>.ps1` for each scenario that needs more than one connection. |
 | `docker/` | The compose file, the database init scripts and the PhotoService application. |
 | `lib/` | The functions that do the actual work. See [lib/README.md](lib/README.md) for an overview. |
 | `verify/` | Scripts that check the demos still do what they claim, against the running containers. Not a test suite and not part of the setup — see [verify/README.md](verify/README.md). Run `.\verify\Invoke-Verify.ps1` when you want to know that everything still works. |
@@ -151,6 +151,19 @@ transfers, and it staggers its work over the first two minutes after it starts: 
 expecting anything to be there - inside that window the demo looks broken and is not.
 
 
+### ProjectStatus
+
+- Setup: An Excel file will be created from sample data
+- Data from the Excel file will be imported into SQL Server database
+- A bulk import fails on the first invalid row and imports nothing at all
+- Data will be imported row by row with a parameterized INSERT statement
+- Exceptions are used to identify the rows that could not be imported
+- The failed rows will be exported to a new Excel file together with the error message
+- Some of the failures will be corrected automatically and imported on a second try
+
+This scenario can be run with both PowerShell 5.1 and PowerShell 7.
+
+
 ### Event streaming
 
 - Setup: The PhotoService application is running inside of a container and produces an event to a Kafka topic whenever something happens
@@ -166,19 +179,6 @@ Kafka is served by [Redpanda](https://www.redpanda.com/), which speaks the Kafka
 client and every word in the demo is Kafka. The same two-minute wait as PhotoService applies, and
 more strictly: this demo reads the events rather than the tables, so before the first order there is
 nothing on the topic but `Added customer`.
-
-
-### ProjectStatus
-
-- Setup: An Excel file will be created from sample data
-- Data from the Excel file will be imported into SQL Server database
-- A bulk import fails on the first invalid row and imports nothing at all
-- Data will be imported row by row with a parameterized INSERT statement
-- Exceptions are used to identify the rows that could not be imported
-- The failed rows will be exported to a new Excel file together with the error message
-- Some of the failures will be corrected automatically and imported on a second try
-
-This scenario can be run with both PowerShell 5.1 and PowerShell 7.
 
 
 
@@ -293,17 +293,17 @@ read off the output afterwards rather than guessed at. `04_docker_compose.sh` is
 minutes while it waits for Oracle, and a quiet stretch with no output is hard to tell from a script
 that has hung. The times are local, while the container logs are UTC.
 
-The first and last rows are not an afterthought. The demos are usually run from Windows, so without them
-the setup can finish green while a module or a driver is missing on that side. And the two runs of `06`
-do not prove the same thing: the one in WSL2 reaches the containers over the WSL2 loopback, while the
-one on Windows goes through the port forwarding that Windows sets up. Those forwards do not all appear
-at the same moment, which is why the last step waits for them first - a connection refused from Windows
-usually means the forward is not there yet, not that the database is down.
+The three rows that run on Windows are not an afterthought. The demos are usually run from Windows, so
+without them the setup can finish green while a module or a driver is missing on that side. And the two
+runs of `06` do not prove the same thing: the one in WSL2 reaches the containers over the WSL2 loopback,
+while the one on Windows goes through the port forwarding that Windows sets up. Those forwards do not
+all appear at the same moment, which is why the run on Windows waits for them first - a connection
+refused from Windows usually means the forward is not there yet, not that the database is down.
 
-The last three rows all run on the Windows side, so the script holds WSL2 open with a background `wsl`
-process while they do. Without it WSL2 shuts the distribution down a few seconds after its last command
-finishes and takes every container with it, and the connection test then fails against databases that
-are no longer running.
+While `06` runs on Windows no `wsl` command is running, so the script holds WSL2 open with a background
+`wsl` process until the containers are stopped. Without it WSL2 shuts the distribution down a few
+seconds after its last command finishes and takes every container with it, and the connection test
+then fails against databases that are no longer running.
 
 A failure in the connection test from Windows does not stop the script before the stop below - the
 script reports the failure once the containers are down, and `start_demo.ps1` brings them back in a
