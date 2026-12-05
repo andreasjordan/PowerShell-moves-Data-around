@@ -77,8 +77,8 @@ apt_get install p7zip-full
 # To pull and save the docker images:
 # docker pull mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04
 # docker save -o /mnt/c/tmp/DockerImages/SQLServer.tar mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04
-# docker pull container-registry.oracle.com/database/express:21.3.0-xe
-# docker save -o /mnt/c/tmp/DockerImages/Oracle.tar container-registry.oracle.com/database/express:21.3.0-xe
+# docker pull container-registry.oracle.com/database/free:23.26.4.0
+# docker save -o /mnt/c/tmp/DockerImages/Oracle.tar container-registry.oracle.com/database/free:23.26.4.0
 
 # Load docker images from files to save time and download data volume
 #
@@ -103,10 +103,10 @@ if [ -f "/mnt/c/tmp/DockerImages/SQLServer.tar" ]; then
 fi
 
 if [ -f "/mnt/c/tmp/DockerImages/Oracle.tar" ]; then
-    if ! docker image inspect container-registry.oracle.com/database/express:21.3.0-xe >/dev/null 2>&1; then
-        echo "Loading docker image 21.3.0-xe for Oracle from file..."
+    if ! docker image inspect container-registry.oracle.com/database/free:23.26.4.0 >/dev/null 2>&1; then
+        echo "Loading docker image 23.26.4.0 for Oracle from file..."
         docker load -i /mnt/c/tmp/DockerImages/Oracle.tar
-        if ! docker image inspect container-registry.oracle.com/database/express:21.3.0-xe >/dev/null 2>&1; then
+        if ! docker image inspect container-registry.oracle.com/database/free:23.26.4.0 >/dev/null 2>&1; then
             echo "Failed to load Oracle image, exiting with error."
             exit 1
         fi

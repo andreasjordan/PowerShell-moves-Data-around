@@ -24,11 +24,10 @@ services:
     command: [ "bash", "/init-scripts/init.sh" ]
 
   oracle:
-    # To find latest Oracle images, see https://container-registry.oracle.com/ords/ocr/ba/database/express
-    # From the website:
-    # The Oracle XE Database server Docker image contains Oracle Database Express Edition Release 21c (21.3.0.0) running on Oracle Linux 7.
-    # This image contains a default database in a multitenant configuration with one pluggable database.
-    image: container-registry.oracle.com/database/express:21.3.0-xe
+    # To find latest Oracle images, see https://container-registry.oracle.com/ords/ocr/ba/database/free
+    # Oracle AI Database 26ai Free, the successor of Express Edition. The image ships a prebuilt
+    # database in a multitenant configuration with one pluggable database, FREEPDB1.
+    image: container-registry.oracle.com/database/free:23.26.4.0
     ports:
       - 1521:1521
     environment:
@@ -36,7 +35,10 @@ services:
       ORACLE_CHARACTERSET: AL32UTF8
     mem_limit: 3gb
     volumes:
-      - oracle:/opt/oracle
+      # The volume holds all of /opt/oracle, which is the software of this release next to the
+      # database. So it carries the name of the release, and the volume an Express Edition
+      # installation of this lab left behind is not reused.
+      - oracle26ai:/opt/oracle
       - ./oracle-stackexchange.sql:/opt/oracle/scripts/startup/stackexchange.sql:ro
       - ./oracle-geodata.sql:/opt/oracle/scripts/startup/geodata.sql:ro
 
@@ -136,7 +138,7 @@ services:
 
 volumes:
   sqlserver: {}
-  oracle: {}
+  oracle26ai: {}
   postgres: {}
   mongo: {}
   redpanda: {}

@@ -120,7 +120,7 @@ wait_for mongo 150 \
 # that user does not exist yet and sqlplus simply fails.
 oracle_ready() {
     printf 'SET PAGESIZE 0 FEEDBACK OFF HEADING OFF\nSELECT COUNT(*) FROM user_tables WHERE table_name = '"'"'USERS'"'"';\nEXIT\n' \
-        | docker compose exec -T oracle sqlplus -S "stackexchange/$PASSWORD@localhost/XEPDB1" \
+        | docker compose exec -T oracle sqlplus -S "stackexchange/$PASSWORD@localhost/FREEPDB1" \
         | tr -d '[:space:]'
 }
 

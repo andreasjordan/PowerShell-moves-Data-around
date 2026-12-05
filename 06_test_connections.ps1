@@ -39,7 +39,7 @@ $stackexchange = @{
     SqlLogin    = 'StackExchange'
     SqlPassword = 'Passw0rd!'
     SqlDatabase = 'StackExchange'
-    OraInstance = "$hostname/XEPDB1"
+    OraInstance = "$hostname/FREEPDB1"
     OraUser     = 'stackexchange'
     OraPassword = 'Passw0rd!'
     PgInstance  = $hostname
@@ -71,7 +71,7 @@ $geodata = @{
     PgUser      = 'geodata'
     PgPassword  = 'Passw0rd!'
     PgDatabase  = 'geodata'
-    OraInstance = "$hostname/XEPDB1"
+    OraInstance = "$hostname/FREEPDB1"
     OraUser     = 'geodata'
     OraPassword = 'Passw0rd!'
 }
