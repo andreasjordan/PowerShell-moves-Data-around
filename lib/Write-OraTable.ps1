@@ -36,6 +36,9 @@ function Write-OraTable {
     if ($PSBoundParameters.Keys -contains 'Data') {
         Write-PSFMessage -Level Verbose -Message "Creating data table"
         $dataTable = [System.Data.DataTable]::new()
+        # The data table converts a text into the type of its column, and it asks the culture of the
+        # machine how. On a German one the text '1.5' would land as 15.
+        $dataTable.Locale = [cultureinfo]::InvariantCulture
         foreach ($column in $targetSchemaTable) { $null = $dataTable.Columns.Add($column.ColumnName, $column.DataType) }
 
         Write-PSFMessage -Level Verbose -Message "Filling data table"

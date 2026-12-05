@@ -36,6 +36,9 @@ function Write-SqlTable {
     if ($PSBoundParameters.Keys -contains 'Data') {
         Write-PSFMessage -Level Verbose -Message "Creating data table"
         $dataTable = [System.Data.DataTable]::new()
+        # The data table converts a text into the type of its column, and it asks the culture of the
+        # machine how. On a German one the text '1.5' would land as 15.
+        $dataTable.Locale = [cultureinfo]::InvariantCulture
         foreach ($column in $targetSchemaTable) { $null = $dataTable.Columns.Add($column.ColumnName, $column.DataType) }
 
         Write-PSFMessage -Level Verbose -Message "Filling data table"
@@ -45,6 +48,13 @@ function Write-SqlTable {
                 $newRow = $dataTable.NewRow()
                 foreach ($column in $targetSchemaTable) {
                     $value = $row.$($column.ColumnName)
+                    # A Double is not the number it prints as: 25.9 is 25.899999999999998578. On
+                    # .NET 11 a DECIMAL column of the data table keeps all of those digits, and
+                    # SqlBulkCopy then cuts them off at the scale of the target instead of rounding,
+                    # so 25.90 lands as 25.89. The text of a Double is the number that was meant, and
+                    # the data table reads a text exactly. A cast is no way out: on that runtime
+                    # [decimal]'25.9' carries the same digits.
+                    if ($value -is [double] -and $column.DataType -eq [decimal]) { $value = "$value" }
                     if ($null -ne $value) {
                         $newRow[$column.ColumnName] = $value
                     }

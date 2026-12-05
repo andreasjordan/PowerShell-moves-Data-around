@@ -74,6 +74,9 @@ function Import-SqlTable {
 
     Write-PSFMessage -Level Verbose -Message "Creating data table"
     $dataTable = [System.Data.DataTable]::new()
+    # The data table converts a text into the type of its column, and it asks the culture of the
+    # machine how. On a German one the text '1.5' would land as 15.
+    $dataTable.Locale = [cultureinfo]::InvariantCulture
     foreach ($column in $targetSchemaTable) { $null = $dataTable.Columns.Add($column.ColumnName, $column.DataType) }
 
     Write-PSFMessage -Level Verbose -Message "Inserting rows"
@@ -112,6 +115,9 @@ function Import-SqlTable {
                     # and the file says "AboutMe". A case sensitive lookup would fill every column
                     # with NULL, report the right number of rows and return success.
                     $value = $rowObject.$sourceColumnName
+                    # A number in a JSON line arrives as a Double, and that is not the number it
+                    # prints as - see the same line in Write-SqlTable for what SqlBulkCopy makes of it
+                    if ($value -is [double] -and $column.DataType -eq [decimal]) { $value = "$value" }
                     if ($null -ne $value) {
                         $newRow[$column.ColumnName] = $value
                     }
