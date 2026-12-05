@@ -1,0 +1,383 @@
+﻿# The lib/ functions no scenario reaches, and one property no scenario's data can show.
+#
+# Read-*Query, Export-*Table and Get-*TableInformation have no caller in demo/ - and neither do their
+# counterparts in the sibling. They exist so the two libraries can be shown side by side without a
+# hole in one of them, which means nothing else in this folder would ever notice if they broke.
+# Remove-MdbCollection is the tenth: demo 02's MongoDB bonus and the photoservice container call it,
+# and no verify script does.
+#
+# This script is deliberately not numbered. Every other file here pairs with a demo/NN_*.ps1, and a
+# 07_ would promise a seventh scenario that does not exist. Invoke-Verify.ps1 names it explicitly.
+# The sibling has the same script under the same name, lib_grid.py.
+#
+# It builds its own fixture rather than leaning on scenario data, because the properties being
+# checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
+# Five rows is enough and it costs no time.
+#
+# Three traps this script exists to keep caught:
+#
+# - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
+#   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
+#   to 12.34. A JSON number is a Double, and so is everything ODP.NET reads out of a NUMBER(10,2). So
+#   the comparison below rounds to the scale of the column first, or it fails on correct output.
+# - It runs under de-DE whatever the machine is set to. A typed DataTable converts a string in the
+#   culture of the machine, so on a German one '9876.54' used to land as 987654 - silently, and only
+#   there. The scenario data cannot show it: StackExchange holds integers, timestamps and text. On an
+#   en-US machine the check would pass with the defect in place, so the culture is set rather than
+#   assumed, and the first fact checks that it really is armed.
+# - The fixture insert names DateTime2 for SQL Server. SqlClient binds a .NET DateTime as the old
+#   DATETIME type, which rounds to 1/300 of a second, so an unguarded insert moves the milliseconds
+#   before the function under test ever sees them, and the failure looks like a bug in Read-SqlQuery.
+#
+# Needs SQL Server, PostgreSQL, Oracle and MongoDB running. Seconds, not minutes.
+
+param ([string]$ReportPath)
+
+$ErrorActionPreference = 'Stop'
+. $PSScriptRoot/Verify-Common.ps1
+
+Start-Verify -Name 'The lib/ grid cells no scenario reaches' -ReportPath $ReportPath
+
+[cultureinfo]::CurrentCulture = [cultureinfo]::new('de-DE')
+
+$table = 'Verify_LibGrid'
+$back = 'Verify_LibGrid_Back'
+$binary = 'Verify_LibGrid_Binary'
+$collection = 'Verify_LibGrid'
+
+# The fixture. Five rows, and every column is carrying something a careless implementation loses:
+# non-ASCII text, four different non-zero millisecond values, a decimal with a negative and a zero,
+# an embedded single and double quote, and one row that is NULL in three columns.
+$fixture = @(
+    [PSCustomObject]@{ id = 1 ; name = 'ypercubeᵀᴹ' ; ts = [datetime]::new(2026, 8, 16, 9, 46, 49, 52) ; amount = 12.34d }
+    [PSCustomObject]@{ id = 2 ; name = 'Grüße' ; ts = [datetime]::new(2026, 8, 16, 9, 46, 49, 907) ; amount = -0.05d }
+    [PSCustomObject]@{ id = 3 ; name = 'plain' ; ts = [datetime]::new(2026, 1, 2, 3, 4, 5, 1) ; amount = 0.00d }
+    [PSCustomObject]@{ id = 4 ; name = 'quote''and"double' ; ts = [datetime]::new(2026, 12, 31, 23, 59, 59, 999) ; amount = 99999.99d }
+    [PSCustomObject]@{ id = 5 ; name = $null ; ts = $null ; amount = $null }
+)
+
+# Compares rows against $fixture column by column, having first checked there is anything to compare.
+# Property access is case insensitive, which is the only reason one function serves all three
+# providers - PostgreSQL hands the names back in lower case and Oracle in upper.
+function Compare-ToFixture {
+    param ([string]$Label, [object[]]$Rows)
+
+    if ($Rows.Count -ne $fixture.Count) {
+        Test-Fact -Name "${Label}: five rows came back" -Ok $false -Detail "got $($Rows.Count)"
+        return
+    }
+
+    # The preconditions. Without these the comparison below could pass on two columns of $null,
+    # which is the exact way this repository has been fooled before.
+    $named = @($Rows | Where-Object { $null -ne $_.name }).Count
+    Test-Fact -Name "${Label}: precondition - four of the five names are not NULL" -Ok ($named -eq 4) -Detail "$named of 5"
+
+    $milliseconds = @($Rows | Where-Object { $_.ts -is [datetime] } | ForEach-Object { $_.ts.Millisecond })
+    Test-Fact -Name "${Label}: precondition - all four timestamps carry milliseconds" -Ok ($milliseconds.Count -eq 4 -and 0 -notin $milliseconds) -Detail "$milliseconds"
+
+    $wrong = for ($index = 0; $index -lt $fixture.Count; $index++) {
+        $got = $Rows[$index]
+        $want = $fixture[$index]
+        if ([int]$got.id -ne $want.id) { "id $($got.id) != $($want.id)" }
+        if ($got.name -cne $want.name) { "name [$($got.name)] != [$($want.name)]" }
+        if ($got.ts -ne $want.ts) { "ts [$($got.ts)] != [$($want.ts)]" }
+        # Normalised first, because the amount comes back as a Decimal from SqlClient and Npgsql and as
+        # a Double from ODP.NET and from ConvertFrom-Json - and the Double 12.34 is not the Decimal
+        # 12.34, see the header. Rounding to the two decimals of the column changes nothing that
+        # came out of it as a Decimal, so a stored 12.33 still fails here. And guarded, because
+        # [decimal]$null is 0 and row 3 really is 0.00.
+        $amount = if ($null -eq $got.amount) { $null } else { [Math]::Round([decimal]$got.amount, 2) }
+        if ($amount -ne $want.amount) { "amount [$($got.amount)] != [$($want.amount)]" }
+    }
+    Test-Fact -Name "${Label}: every value equals the source" -Ok (-not $wrong) -Detail $(if ($wrong) { @($wrong)[0..3] -join '; ' } else { '20 values' })
+}
+
+Push-Location -Path $PSScriptRoot/../demo
+try {
+    . ./init_stackexchange.ps1 *> $null
+    $PSDefaultParameterValues = @{
+        '*-Sql*:EnableException' = $true
+        '*-Ora*:EnableException' = $true
+        '*-Pg*:EnableException'  = $true
+        '*-Mdb*:EnableException' = $true
+    }
+
+    # What makes the last block of every provider mean anything: in this culture the decimal point is
+    # a thousands separator, so a conversion that asks the machine gets 15 out of '1.5'.
+    Test-Fact -Name 'precondition - the culture is armed, so a careless conversion reads 1.5 as 15' -Ok ([decimal]::Parse('1.5') -eq 15) -Detail "$((Get-Culture).Name): [decimal]::Parse('1.5') is $([decimal]::Parse('1.5'))"
+
+    $folder = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "verify_lib_grid_$PID"
+    $null = New-Item -Path $folder -ItemType Directory -Force
+
+    # The names of the functions are written out rather than built from a prefix, so that a search for
+    # Read-SqlQuery finds its one caller.
+    $providers = @(
+        @{
+            Name         = 'SQL Server'
+            Connection   = $stackexchange.SqlConnection
+            Invoke       = 'Invoke-SqlQuery'
+            Read         = 'Read-SqlQuery'
+            Export       = 'Export-SqlTable'
+            Import       = 'Import-SqlTable'
+            Write        = 'Write-SqlTable'
+            Information  = 'Get-SqlTableInformation'
+            SizeColumn   = 'Pages'
+            Create       = 'CREATE TABLE {0} (id INT NOT NULL, name NVARCHAR(100) NULL, ts DATETIME2(3) NULL, amount DECIMAL(10,2) NULL)'
+            Insert       = 'INSERT INTO {0} (id, name, ts, amount) VALUES (@id, @name, @ts, @amount)'
+            # TRAP: without this the fixture loses its own milliseconds. See the header.
+            InsertTypes  = @{ ts = 'DateTime2' }
+            Filter       = 'SELECT * FROM {0} WHERE id = @wanted'
+            CreateBinary = 'CREATE TABLE {0} (id INT NOT NULL, blob_column VARBINARY(MAX) NULL)'
+            InsertBinary = 'INSERT INTO {0} (id, blob_column) VALUES (1, 0x89504E47)'
+            Drop         = 'DROP TABLE IF EXISTS {0}'
+        }
+        @{
+            Name         = 'PostgreSQL'
+            Connection   = $stackexchange.PgConnection
+            Invoke       = 'Invoke-PgQuery'
+            Read         = 'Read-PgQuery'
+            Export       = 'Export-PgTable'
+            Import       = 'Import-PgTable'
+            Write        = 'Write-PgTable'
+            Information  = 'Get-PgTableInformation'
+            SizeColumn   = 'Bytes'
+            Create       = 'CREATE TABLE {0} (id INT NOT NULL, name VARCHAR(100) NULL, ts TIMESTAMP(3) NULL, amount NUMERIC(10,2) NULL)'
+            Insert       = 'INSERT INTO {0} (id, name, ts, amount) VALUES (:id, :name, :ts, :amount)'
+            Filter       = 'SELECT * FROM {0} WHERE id = :wanted'
+            CreateBinary = 'CREATE TABLE {0} (id INT NOT NULL, blob_column BYTEA NULL)'
+            InsertBinary = "INSERT INTO {0} (id, blob_column) VALUES (1, '\x89504E47'::bytea)"
+            Drop         = 'DROP TABLE IF EXISTS {0}'
+        }
+        @{
+            Name         = 'Oracle'
+            Connection   = $stackexchange.OraConnection
+            Invoke       = 'Invoke-OraQuery'
+            Read         = 'Read-OraQuery'
+            Export       = 'Export-OraTable'
+            Import       = 'Import-OraTable'
+            Write        = 'Write-OraTable'
+            Information  = 'Get-OraTableInformation'
+            SizeColumn   = 'Blocks'
+            Create       = 'CREATE TABLE {0} (id NUMBER(10) NOT NULL, name VARCHAR2(100) NULL, ts TIMESTAMP(3) NULL, amount NUMBER(10,2) NULL)'
+            Insert       = 'INSERT INTO {0} (id, name, ts, amount) VALUES (:id, :name, :ts, :amount)'
+            Filter       = 'SELECT * FROM {0} WHERE id = :wanted'
+            CreateBinary = 'CREATE TABLE {0} (id NUMBER(10) NOT NULL, blob_column BLOB NULL)'
+            InsertBinary = "INSERT INTO {0} (id, blob_column) VALUES (1, HEXTORAW('89504E47'))"
+            # Oracle has no DROP TABLE IF EXISTS before 23, so the exception is swallowed in PL/SQL
+            Drop         = "BEGIN EXECUTE IMMEDIATE 'DROP TABLE {0}'; EXCEPTION WHEN OTHERS THEN NULL; END;"
+        }
+    )
+
+    foreach ($provider in $providers) {
+        $label = $provider.Name
+        $connection = $provider.Connection
+
+        Write-VerifyLine ''
+        Write-VerifyLine "--- $label ---"
+
+        try {
+            foreach ($name in $table, $back, $binary) {
+                & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name)
+            }
+            & $provider.Invoke -Connection $connection -Query ($provider.Create -f $table)
+            & $provider.Invoke -Connection $connection -Query ($provider.Create -f $back)
+
+            foreach ($row in $fixture) {
+                $insertParams = @{
+                    Connection      = $connection
+                    Query           = $provider.Insert -f $table
+                    ParameterValues = @{ id = $row.id ; name = $row.name ; ts = $row.ts ; amount = $row.amount }
+                }
+                if ($provider.InsertTypes) { $insertParams.ParameterTypes = $provider.InsertTypes }
+                & $provider.Invoke @insertParams
+            }
+
+            ##########################################################################
+            # Read-*Query
+            ##########################################################################
+
+            $streamed = @(& $provider.Read -Connection $connection -Query "SELECT * FROM $table ORDER BY id")
+            Compare-ToFixture -Label "$label read" -Rows $streamed
+
+            $collected = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $table ORDER BY id")
+            Test-Fact -Name "$label read: agrees with $($provider.Invoke) row for row" `
+                -Ok (($streamed | ConvertTo-Json -Compress) -ceq ($collected | ConvertTo-Json -Compress)) -Detail "$($streamed.Count) rows compared"
+
+            # Streaming is the difference to Invoke-*Query, and this is where it shows: the reader is
+            # still open when Select-Object has what it wants and stops the pipeline. Only the
+            # function's finally block closes it, and a reader left open blocks the connection.
+            $firstTwo = @(& $provider.Read -Connection $connection -Query "SELECT * FROM $table ORDER BY id" | Select-Object -First 2)
+            $after = & $provider.Invoke -Connection $connection -Query "SELECT COUNT(*) FROM $table" -As SingleValue
+            Test-Fact -Name "$label read: the connection survives a stream that is abandoned half way" -Ok ($firstTwo.Count -eq 2 -and $after -eq 5) -Detail "took $($firstTwo.Count), count afterwards $after"
+
+            $raised = ''
+            try {
+                & $provider.Read -Connection $connection -Query 'SELECT * FROM Verify_LibGrid_Missing'
+            } catch {
+                $raised = "$_"
+            }
+            Test-Fact -Name "$label read: a bad query throws with -EnableException" -Ok ($raised -like 'Query failed: ?*') -Detail $(if ($raised) { ($raised -split "`n")[0] } else { 'nothing thrown' })
+
+            $after = & $provider.Invoke -Connection $connection -Query "SELECT COUNT(*) FROM $table" -As SingleValue
+            Test-Fact -Name "$label read: the connection survives a failed stream" -Ok ($after -eq 5) -Detail "count $after"
+
+            # Without -EnableException the contract says warn and stop. So the next thing on the
+            # console is a warning from lib/, and it is supposed to be there - which is why this is
+            # the one verify script whose output is not purely PASS and FAIL lines.
+            Write-VerifyLine '      .. the next line is the expected warning from the path without -EnableException'
+            $quiet = @(& $provider.Read -Connection $connection -Query 'SELECT * FROM Verify_LibGrid_Missing' -EnableException:$false)
+            Test-Fact -Name "$label read: a bad query returns nothing without -EnableException" -Ok ($quiet.Count -eq 0) -Detail "returned $($quiet.Count)"
+
+            $filtered = @(& $provider.Read -Connection $connection -Query ($provider.Filter -f $table) -ParameterValues @{ wanted = 4 })
+            Test-Fact -Name "$label read: -ParameterValues filters to one row" -Ok ($filtered.Count -eq 1 -and $filtered[0].name -ceq $fixture[3].name) -Detail "$($filtered.Count) row(s)"
+
+            ##########################################################################
+            # Export-*Table
+            ##########################################################################
+
+            $path = Join-Path -Path $folder -ChildPath "$($provider.Read).jsonl"
+            & $provider.Export -Connection $connection -Table $table -Path $path -BatchSize 2
+
+            $lines = @([System.IO.File]::ReadAllLines($path))
+            Test-Fact -Name "$label export: one JSON line per row" -Ok ($lines.Count -eq 5) -Detail "$($lines.Count) lines"
+
+            $parsed = @($lines | ConvertFrom-Json | Sort-Object -Property id)
+            $columnCounts = @($parsed | ForEach-Object { @($_.PSObject.Properties).Count })
+            Test-Fact -Name "$label export: every line is an object of four columns" -Ok (-not ($columnCounts -ne 4)) -Detail "$columnCounts"
+
+            Compare-ToFixture -Label "$label export file" -Rows $parsed
+
+            # Asked of the text rather than of the parsed object, so that ConvertFrom-Json cannot
+            # turn something else into the $null the comparison above expects
+            $nullLine = @($lines | Where-Object { $_ -match '"id":5\b' })
+            Test-Fact -Name "$label export: the NULL row is written as JSON null" -Ok ($nullLine.Count -eq 1 -and $nullLine[0] -match '"name":null' -and $nullLine[0] -match '"ts":null' -and $nullLine[0] -match '"amount":null') -Detail "$nullLine"
+
+            # The round trip, which is the check a row count could not have made
+            & $provider.Import -Connection $connection -Path $path -Table $back
+            $roundTrip = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $back ORDER BY id")
+            Compare-ToFixture -Label "$label export/import round trip" -Rows $roundTrip
+
+            # The sibling refuses a binary column, because Python has nothing to write for one.
+            # ConvertTo-Json has: the bytes as an array of numbers.
+            & $provider.Invoke -Connection $connection -Query ($provider.CreateBinary -f $binary)
+            & $provider.Invoke -Connection $connection -Query ($provider.InsertBinary -f $binary)
+            $binaryPath = Join-Path -Path $folder -ChildPath 'binary.jsonl'
+            & $provider.Export -Connection $connection -Table $binary -Path $binaryPath
+            $binaryLine = [System.IO.File]::ReadAllText($binaryPath).Trim()
+            Test-Fact -Name "$label export: a binary column is written as an array of its bytes" -Ok ($binaryLine -match '"blob_column":\[137,80,78,71\]') -Detail $binaryLine
+
+            ##########################################################################
+            # Get-*TableInformation
+            ##########################################################################
+
+            $sizeColumn = $provider.SizeColumn
+            $one = @(& $provider.Information -Connection $connection -Table $table)
+            Test-Fact -Name "$label information: one table in, one object out" -Ok ($one.Count -eq 1) -Detail "$($one.Count) object(s)"
+            Test-Fact -Name "$label information: the row count is 5" -Ok ($one[0].Rows -eq 5) -Detail "Rows = $($one[0].Rows)"
+
+            # Greater than zero and not merely present: a table with five rows in it occupies
+            # something, and 0 is what a size query answers when it has not found the table.
+            Test-Fact -Name "$label information: $sizeColumn is greater than zero" -Ok ($one[0].$sizeColumn -gt 0) -Detail "$sizeColumn = $($one[0].$sizeColumn)"
+
+            # Each database folds an unquoted name its own way, and a size query that looks the name
+            # up in the catalog has to fold it the same way or it finds nothing and says 0.
+            # A list and not a hashtable keyed by the spelling: a PowerShell hashtable is as case
+            # insensitive as the thing being checked, and three spellings land on one key.
+            $spellings = foreach ($spelling in $table, $table.ToLower(), $table.ToUpper()) {
+                [PSCustomObject]@{ Name = $spelling ; Size = (& $provider.Information -Connection $connection -Table $spelling).$sizeColumn }
+            }
+            Test-Fact -Name "$label information: $sizeColumn does not depend on how the name is spelled" `
+                -Ok (@($spellings.Size | Sort-Object -Unique).Count -eq 1) -Detail (($spellings | ForEach-Object { "$($_.Name) = $($_.Size)" }) -join ', ')
+
+            # Listing every table: an empty result is the failure mode to catch, because a broken
+            # catalog query returns nothing at all and every per-table check above would still pass.
+            $listed = @(& $provider.Information -Connection $connection)
+            Test-Fact -Name "$label information: listing the schema returns tables" -Ok ($listed.Count -gt 0) -Detail "$($listed.Count) tables"
+            Test-Fact -Name "$label information: the listing contains $table" -Ok ($listed.Table -contains $table) -Detail "$($listed.Count) tables listed"
+
+            ##########################################################################
+            # A decimal point on a German machine
+            ##########################################################################
+
+            # Import-*Table and Write-*Table are reached by every scenario, but not with this: a
+            # number that arrives as text and has a decimal point in it. An XML attribute is always
+            # text, and so is every property Import-Csv hands out.
+            $xmlPath = Join-Path -Path $folder -ChildPath 'decimal.xml'
+            $xmlLines = @(
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<verify>'
+                '  <row id="6" name="from a file" ts="2026-03-04T05:06:07.089" amount="9876.54" />'
+                '</verify>'
+            )
+            [System.IO.File]::WriteAllLines($xmlPath, $xmlLines)
+            & $provider.Import -Connection $connection -Path $xmlPath -Table $back -TruncateTable
+            $imported = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $back")
+            Test-Fact -Name "$label $($provider.Import): the text 9876.54 lands as 9876.54 under de-DE" `
+                -Ok ($imported.Count -eq 1 -and [Math]::Round([decimal]$imported[0].amount, 2) -eq 9876.54d -and $imported[0].ts -eq [datetime]::new(2026, 3, 4, 5, 6, 7, 89)) -Detail "amount = $($imported.amount), ts = $($imported.ts.ToString('o'))"
+
+            $textRow = [PSCustomObject]@{ id = '7' ; name = 'from text' ; ts = '2026-03-04T05:06:07.089' ; amount = '1234.56' }
+            & $provider.Write -Connection $connection -Table $back -Data $textRow -TruncateTable
+            $written = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $back")
+            Test-Fact -Name "$label $($provider.Write): the text 1234.56 lands as 1234.56 under de-DE" `
+                -Ok ($written.Count -eq 1 -and [Math]::Round([decimal]$written[0].amount, 2) -eq 1234.56d -and $written[0].ts -eq [datetime]::new(2026, 3, 4, 5, 6, 7, 89)) -Detail "amount = $($written.amount), ts = $($written.ts.ToString('o'))"
+
+            ##########################################################################
+            # A Double on its way into a DECIMAL column
+            ##########################################################################
+
+            # The other way a number arrives: as a Double, which is what every JSON number is. Demo
+            # 06 replays its prices out of Kafka messages exactly like this, and on .NET 11 SQL
+            # Server stored 25.89, 12.94 and 12.33 for these three until Write-SqlTable was changed.
+            $doubleRows = @(
+                [PSCustomObject]@{ id = 8 ; name = 'a Double' ; amount = [double]25.9 }
+                [PSCustomObject]@{ id = 9 ; name = 'a Double' ; amount = [double]12.95 }
+                [PSCustomObject]@{ id = 10 ; name = 'a Double' ; amount = [double]12.34 }
+            )
+            & $provider.Write -Connection $connection -Table $back -Data $doubleRows -TruncateTable
+            $landed = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $back ORDER BY id" | ForEach-Object { [Math]::Round([decimal]$_.amount, 2) })
+            Test-Fact -Name "$label $($provider.Write): the Doubles 25.9, 12.95 and 12.34 land as 25.90, 12.95 and 12.34" `
+                -Ok ($landed.Count -eq 3 -and $landed[0] -eq 25.90d -and $landed[1] -eq 12.95d -and $landed[2] -eq 12.34d) -Detail "$landed"
+        } finally {
+            foreach ($name in $table, $back, $binary) {
+                & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name) -EnableException:$false
+            }
+            $connection.Close()
+        }
+    }
+
+    ##########################################################################
+    # Remove-MdbCollection
+    ##########################################################################
+
+    Write-VerifyLine ''
+    Write-VerifyLine '--- MongoDB ---'
+
+    $mdb = $stackexchange.MdbConnection
+    $listCollection = '{ listCollections: 1, nameOnly: true, filter: { name: "' + $collection + '" } }'
+
+    $documents = 1..7 | ForEach-Object { [PSCustomObject]@{ _id = $_ ; n = "document $_" } }
+    Write-MdbCollection -Connection $mdb -Collection $collection -Data $documents -TruncateCollection
+
+    # The precondition matters more here than anywhere else in this file: "the collection is gone"
+    # is trivially true of a collection that was never created.
+    $stored = @(Read-MdbCollection -Connection $mdb -Collection $collection).Count
+    $present = @((Invoke-MdbcCommand -Command $listCollection -Database $mdb.Database).cursor.firstBatch).Count
+    Test-Fact -Name 'MongoDB: precondition - the collection exists and holds seven documents' -Ok ($present -eq 1 -and $stored -eq 7) -Detail "$present collection, $stored documents"
+
+    Remove-MdbCollection -Connection $mdb -Collection $collection
+    $present = @((Invoke-MdbcCommand -Command $listCollection -Database $mdb.Database).cursor.firstBatch).Count
+    Test-Fact -Name 'MongoDB: Remove-MdbCollection dropped it' -Ok ($present -eq 0) -Detail "$present collection of that name left"
+
+    $raised = ''
+    try {
+        Remove-MdbCollection -Connection $mdb -Collection 'Verify_LibGrid_NeverExisted'
+    } catch {
+        $raised = "$_"
+    }
+    Test-Fact -Name 'MongoDB: dropping a collection that is not there is quiet' -Ok (-not $raised) -Detail $raised
+} finally {
+    if ($folder -and (Test-Path -Path $folder)) { Remove-Item -Path $folder -Recurse }
+    Pop-Location
+}
+
+Complete-Verify

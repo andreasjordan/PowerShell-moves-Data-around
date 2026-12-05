@@ -23,11 +23,14 @@ Everything needs the containers up — `start_demo.ps1`, or `04_docker_compose.s
 and must not sit in an interactive shell.
 
 ```powershell
-# everything, about ten to fifteen minutes
+# everything, about three and a half minutes
 .\verify\Invoke-Verify.ps1
 
 # one scenario
 .\verify\Invoke-Verify.ps1 -Only 06
+
+# the lib/ functions no scenario reaches, seconds
+.\verify\Invoke-Verify.ps1 -Only lib
 
 # with a report file per script, so a long run can be watched from another window
 .\verify\Invoke-Verify.ps1 -ReportFolder C:\tmp\verify
@@ -41,18 +44,51 @@ A single script can be run on its own and takes the same `-ReportPath`:
 
 **Why a report file exists at all:** PowerShell holds redirected output until the process exits, so
 `... > out.txt` shows nothing while a run is in progress. `-ReportPath` writes with `AutoFlush`, which
-matters for the two scripts that take minutes.
+matters when a run is watched from another window.
+
+**The scripts switch PSFramework's log file off, for their own process only.** PSFramework writes
+every message of `lib/` to a file of its own, and a process does not end before that file is
+finished. With it, `03_geodata.ps1` printed its summary after 80 seconds and then stayed alive for
+more than five minutes, and the whole run took 913 seconds. Without it the run takes 197.
 
 ## What each script covers
 
 | Script | Reproduces | Notes |
 | --- | --- | --- |
 | `01_timesheets.ps1` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
-| `02_stackexchange.ps1` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | Minutes, mostly Oracle. Also covers `-ColumnMap` through Badges. |
-| `03_geodata.ps1` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | Minutes. The Oracle read-back is reported, **not** asserted — see below. |
+| `02_stackexchange.ps1` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | About a minute. Also covers `-ColumnMap` through Badges. |
+| `03_geodata.ps1` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | About a minute. The Oracle read-back is reported, **not** asserted — see below. |
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
+| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, and a `Double` on its way into a `DECIMAL` column | **Not numbered**, and not a scenario — see below. Seconds. Builds its own five-row fixture. |
+
+**`lib_grid.ps1` is the one file here that is not a scenario, and the missing number says so.** Every
+other script pairs with a `demo/NN_<name>.ps1`; a `07_` would promise a seventh demo that does not
+exist. `Invoke-Verify.ps1` therefore names it explicitly instead of globbing it, and it runs last. The
+sibling has the same script under the same name.
+
+It exists because nine of those functions **have no caller in `demo/`** — and neither do their
+counterparts in the sibling, which is why they were written: the two libraries are shown side by side
+and a hole in one of them shows. Nothing else in this folder would ever notice if they broke.
+`Remove-MdbCollection` is the tenth: demo 02's MongoDB bonus and the photoservice container call it,
+and no other verify script does.
+
+Four things about it worth knowing before changing it:
+
+- **It builds its own fixture rather than using scenario data**, because the properties being checked
+  have to be there deliberately: four different non-zero millisecond values, a `NULL` row,
+  `ypercubeᵀᴹ`, an embedded quote, and a decimal with a negative and a zero. Five rows, and it costs
+  no time.
+- **It runs under de-DE whatever the machine is set to**, and its first fact checks that the culture
+  is armed. The check that a text with a decimal point lands as the number it names would pass on an
+  English machine with the defect in place, so the culture is set rather than assumed.
+- **It rounds a `Double` to the scale of the column before comparing it**, because on PowerShell 7.7
+  the `Double` `12.34` is not the `Decimal` `12.34`. A value that came out of the column as a
+  `Decimal` is not changed by that, so a stored `12.33` still fails.
+- **It is the one script whose output is not purely `PASS` and `FAIL` lines.** It takes the path
+  without `-EnableException` on purpose, and that path writes a warning — so a `Query failed:` line
+  appears mid-run. A line immediately before it says so, because otherwise it reads like a failure.
 
 ## Three rules these scripts follow
 
@@ -79,7 +115,9 @@ is printed rather than asserted. Two cases in particular:
 
 ## What they change
 
-They create `Verify_*` tables and drop them again. Beyond that:
+They create `Verify_*` tables and drop them again — `lib_grid.ps1` also creates and drops a
+`Verify_LibGrid` MongoDB collection, and writes its export files to a folder under the temp path
+rather than anywhere in the repository. Beyond that:
 
 - `02_stackexchange.ps1` uses the shipped `Users` and `Badges` tables rather than copies, because the
   `DATETIME2(3)` and `TIMESTAMP(3)` column types are part of what is being checked, and truncates
@@ -93,10 +131,12 @@ They create `Verify_*` tables and drop them again. Beyond that:
 
 ## Adding to it
 
-One file per scenario, numbered to match `demo/NN_<name>.ps1`. `Verify-Common.ps1` holds the four
-helpers and should stay the only shared file — six copies of a reporting helper is exactly the drift
-this folder exists to prevent. None of it follows the `lib/` function contract; that contract is for
-`lib/`, and these are runnable scripts.
+One file per scenario, numbered to match `demo/NN_<name>.ps1`. **A script that is not a scenario is
+not numbered**, is named explicitly in `Invoke-Verify.ps1` rather than globbed, and says in its header
+what it covers that no scenario does — `lib_grid.ps1` is the only one today. `Verify-Common.ps1` holds
+the four helpers and should stay the only shared file — seven copies of a reporting helper is exactly
+the drift this folder exists to prevent. None of it follows the `lib/` function contract; that
+contract is for `lib/`, and these are runnable scripts.
 
-The sibling repository has the same folder with the same six scenarios, so a number that changes on
-one side can be checked on the other.
+The sibling repository has the same folder with the same six scenarios and the same `lib_grid`, so a
+number that changes on one side can be checked on the other.

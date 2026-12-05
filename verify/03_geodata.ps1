@@ -9,7 +9,7 @@
 #
 # Needs SQL Server, PostgreSQL and Oracle running. Creates Verify_* tables and drops them again.
 #
-# Takes several minutes: 258 geometries into Oracle one at a time, and Canada alone is 1.5 MB of JSON.
+# Takes about a minute: 258 geometries into Oracle one at a time, and Canada alone is 1.5 MB of JSON.
 # Pass -ReportPath to watch it while it runs.
 
 param ([string]$ReportPath)

@@ -20,12 +20,19 @@ function Start-Verify {
     $script:verifyWriter = $null
 
     # A report file is optional, and it exists because PowerShell holds redirected output until the
-    # process exits - so "verify.ps1 > out.txt" shows nothing at all while a long run is in
-    # progress, and the Geodata and StackExchange runs take minutes. AutoFlush is the whole point.
+    # process exits - so "verify.ps1 > out.txt" shows nothing at all while a run is in progress, and
+    # the Geodata and StackExchange runs take about a minute each. AutoFlush is the whole point.
     if ($ReportPath) {
         $script:verifyWriter = [System.IO.StreamWriter]::new($ReportPath, $false)
         $script:verifyWriter.AutoFlush = $true
     }
+
+    # PSFramework writes every message of lib/ to a log file of its own, and a process does not end
+    # before that file is finished. 03_geodata had printed its summary after 80 seconds and was then
+    # alive for more than five minutes, writing a log nobody reads after a verify run. Without the
+    # file the same script is gone after 92 seconds. This switches it off for this process only.
+    Import-Module -Name PSFramework
+    Set-PSFLoggingProvider -Name filesystem -Enabled $false
 
     Write-VerifyLine ''
     Write-VerifyLine "=== verify: $Name ==="

@@ -3,11 +3,12 @@
 # Each script is started as its own process, because they end in Complete-Verify, which calls exit -
 # dot-sourcing them would end this one at the first summary.
 #
-# The whole run takes something like ten to fifteen minutes, most of it Oracle: 12220 rows in
-# 02_stackexchange and 258 geometries one at a time in 03_geodata.
+# The whole run takes about three and a half minutes. The two longest scripts are 02_stackexchange,
+# with 12220 rows into three databases, and 03_geodata, with 258 geometries one at a time - about a
+# minute each.
 
 param (
-    # A substring of the script name, so -Only 06 or -Only kafka runs just that one
+    # A substring of the script name, so -Only 06 or -Only lib runs just that one
     [string]$Only,
 
     # Where the per-script reports go. Each gets <name>.txt, written with AutoFlush so that a long
@@ -18,6 +19,12 @@ param (
 $ErrorActionPreference = 'Stop'
 
 $scripts = @(Get-ChildItem -Path $PSScriptRoot/[0-9][0-9]_*.ps1 | Sort-Object Name)
+
+# lib_grid.ps1 is named rather than globbed, because it is not a scenario and so has no number - the
+# glob above is deliberately only the NN_ files that pair with demo/NN_*.ps1. It runs last and takes
+# seconds. See verify/README.md.
+$scripts += Get-Item -Path $PSScriptRoot/lib_grid.ps1
+
 if ($Only) { $scripts = @($scripts | Where-Object Name -like "*$Only*") }
 
 if (-not $scripts) {
@@ -39,7 +46,9 @@ $results = foreach ($script in $scripts) {
     }
 
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    & pwsh @arguments
+    # Out-Host, or every line the script prints is collected into $results next to the object
+    # below, and the summary counts each of those lines as a script that failed
+    & pwsh @arguments | Out-Host
     $stopwatch.Stop()
 
     [PSCustomObject]@{

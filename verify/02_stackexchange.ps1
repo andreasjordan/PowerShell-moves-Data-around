@@ -11,7 +11,7 @@
 # than copies, because the DATETIME2(3) and TIMESTAMP(3) column types are part of what is being
 # checked, and truncates them again at the end.
 #
-# Takes several minutes, mostly Oracle. Pass -ReportPath to watch it while it runs.
+# Takes about a minute. Pass -ReportPath to watch it while it runs.
 
 param ([string]$ReportPath)
 
