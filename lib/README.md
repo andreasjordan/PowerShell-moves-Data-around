@@ -104,6 +104,10 @@ handed to either stayed open.
 `SqlClient` and `Npgsql` have no such trap, because they allow one open reader on a connection: there
 a reader that was left open stops the very next query, with a message that says so.
 
+The whole record is in [ODP-NET-DEFECT.md](../ODP-NET-DEFECT.md): what was measured with which driver,
+what the driver's own trace says, and a script that reproduces it without anything from this
+repository.
+
 ### Writing
 
 | Function | Purpose |
