@@ -63,6 +63,11 @@ function Import-OraTable {
         $bulkCopyOptions += [Oracle.ManagedDataAccess.Client.OracleBulkCopyOptions]::UseInternalTransaction
         $bulkCopy = [Oracle.ManagedDataAccess.Client.OracleBulkCopy]::new($Connection, $bulkCopyOptions)
         $bulkCopy.DestinationTableName = $Table
+        # The data table below has the columns of the target, so no mapping would be needed. But a
+        # bulk copy without one leaves a data reader behind that it never disposes, and a data
+        # reader that is left to the garbage collector can damage a large CLOB that is read at the
+        # moment it is collected. See the notes in README.md.
+        foreach ($column in $targetSchemaTable) { $null = $bulkCopy.ColumnMappings.Add($column.ColumnName, $column.ColumnName) }
         $bulkCopy.BatchSize = $BatchSize
         $bulkCopy.BulkCopyTimeout = 0
     } catch {

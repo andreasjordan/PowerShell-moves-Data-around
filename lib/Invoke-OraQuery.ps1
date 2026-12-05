@@ -127,6 +127,13 @@ function Invoke-OraQuery {
                 }
             }
         } catch {
+            # When a query fails on a row that carries a CLOB or BLOB, the data adapter leaves its data
+            # reader behind without disposing it. The driver then disposes it from the thread of the
+            # garbage collector, whenever that runs - and a large CLOB that this connection is reading
+            # at that moment arrives with the right length and the wrong content. So the garbage
+            # collector is called here, while nothing is being read.
+            [System.GC]::Collect()
+            [System.GC]::WaitForPendingFinalizers()
             Stop-PSFFunction -Message "Query failed: $($_.Exception.InnerException.Message)" -Target $command -EnableException $EnableException
         }
     }

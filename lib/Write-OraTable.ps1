@@ -58,6 +58,13 @@ function Write-OraTable {
             Stop-PSFFunction -Message "Filling data table failed: $($_.Exception.Message)" -Target $row -EnableException $EnableException
             return
         }
+        # The data table has the columns of the target, so no mapping would be needed. But a bulk
+        # copy without one leaves a data reader behind that it never disposes, and a data reader
+        # that is left to the garbage collector can damage a large CLOB that is read at the moment
+        # it is collected. See the notes in README.md.
+        $columnMappings = foreach ($column in $targetSchemaTable) {
+            [Oracle.ManagedDataAccess.Client.OracleBulkCopyColumnMapping]::new($column.ColumnName, $column.ColumnName)
+        }
         $rowCount = $Data.Count
     } elseif ($PSBoundParameters.Keys -contains 'DataReader') {
         Write-PSFMessage -Level Verbose -Message "Getting source schema table"

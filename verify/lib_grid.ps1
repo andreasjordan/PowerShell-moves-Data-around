@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Three traps this script exists to keep caught:
+# Four traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -31,8 +31,15 @@
 #   the last row a year late, until Invoke-SqlQuery started to name DATETIME2 itself. A failure of
 #   the first block of SQL Server is therefore more likely a fixture that went in wrong than a
 #   Read-SqlQuery that read wrong.
+# - ODP.NET damages a large CLOB while it is read, if the garbage collector disposes a data reader
+#   of the same connection at that moment - and the driver leaves such readers behind by itself.
+#   Three functions in lib/ carry a line because of it, and each of those lines looks as if it
+#   could go. The last block of Oracle is what says it cannot: taken out one at a time, they left
+#   23 to 30 of 60 reads with the right length and the wrong content. Nothing in the scenarios
+#   reads a CLOB that large after a query that failed, so nothing else would notice.
 #
-# Needs SQL Server, PostgreSQL, Oracle and MongoDB running. Seconds, not minutes.
+# Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
+# last block of Oracle.
 
 param ([string]$ReportPath)
 
@@ -46,6 +53,7 @@ Start-Verify -Name 'The lib/ grid cells no scenario reaches' -ReportPath $Report
 $table = 'Verify_LibGrid'
 $back = 'Verify_LibGrid_Back'
 $binary = 'Verify_LibGrid_Binary'
+$text = 'Verify_LibGrid_Text'
 $collection = 'Verify_LibGrid'
 
 # The fixture. Five rows, and every column is carrying something a careless implementation loses:
@@ -177,7 +185,7 @@ try {
         Write-VerifyLine "--- $label ---"
 
         try {
-            foreach ($name in $table, $back, $binary) {
+            foreach ($name in $table, $back, $binary, $text) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name)
             }
             & $provider.Invoke -Connection $connection -Query ($provider.Create -f $table)
@@ -337,8 +345,74 @@ try {
             $landed = @(& $provider.Invoke -Connection $connection -Query "SELECT * FROM $back ORDER BY id" | ForEach-Object { [Math]::Round([decimal]$_.amount, 2) })
             Test-Fact -Name "$label $($provider.Write): the Doubles 25.9, 12.95 and 12.34 land as 25.90, 12.95 and 12.34" `
                 -Ok ($landed.Count -eq 3 -and $landed[0] -eq 25.90d -and $landed[1] -eq 12.95d -and $landed[2] -eq 12.34d) -Detail "$landed"
+
+            ##########################################################################
+            # A data reader that is left to the garbage collector
+            ##########################################################################
+
+            # Oracle alone has this block. ODP.NET disposes a data reader that nobody disposed from
+            # the thread of the garbage collector, and a large CLOB that the connection is reading
+            # at that moment arrives with the right length and the wrong content. The driver leaves
+            # such a reader behind itself in two places: its bulk copy when it is given no column
+            # mappings, and its data adapter when a query fails on a row that carries a LOB.
+            # Write-OraTable and Import-OraTable give the mappings, Invoke-OraQuery has the garbage
+            # collector run when a query has failed.
+            # SqlClient and Npgsql allow one open reader on a connection, so a reader left open
+            # there stops the very next query, and every block above would have met that.
+            if ($label -eq 'Oracle') {
+                # The numbers from 1 to 300000 are two million characters, and a part of them that
+                # arrives in the wrong place cannot look like the part that belongs there
+                $big = (1..300000) -join ','
+                Invoke-OraQuery -Connection $connection -Query "CREATE TABLE $text (id NUMBER(10) NOT NULL, big CLOB NULL)"
+                Invoke-OraQuery -Connection $connection -Query "INSERT INTO $text (id, big) VALUES (1, :big)" -ParameterValues @{ big = $big }
+                $stored = Invoke-OraQuery -Connection $connection -Query "SELECT big FROM $text" -As SingleValue
+                Test-Fact -Name 'Oracle CLOB: precondition - the text is stored as it was generated' -Ok ($stored -ceq $big) -Detail "$($stored.Length) of $($big.Length) characters"
+
+                # The two loops must stay apart and in this order. The collection that Invoke-OraQuery
+                # asks for after a failed query would also take away what a bulk copy left behind,
+                # at a moment when nothing is read - and the first loop would pass with its two
+                # functions broken.
+                $differ = 0
+                $collections = 0
+                foreach ($round in 1..30) {
+                    foreach ($before in 'Write-OraTable', 'Import-OraTable') {
+                        if ($before -eq 'Write-OraTable') {
+                            Write-OraTable -Connection $connection -Table $back -Data $textRow -TruncateTable
+                        } else {
+                            Import-OraTable -Connection $connection -Path $xmlPath -Table $back -TruncateTable
+                        }
+                        $collectionsBefore = [GC]::CollectionCount(0)
+                        $got = Invoke-OraQuery -Connection $connection -Query "SELECT big FROM $text" -As SingleValue
+                        $collections += [GC]::CollectionCount(0) - $collectionsBefore
+                        if ($got -cne $big) { $differ++ }
+                    }
+                }
+
+                # What the damage needs is a collection in the middle of a read. Without one, both
+                # facts about the reads would pass whatever the three functions do. It was 17 to 22
+                # with the three functions as they are, and 45 with a reader left behind every round.
+                Test-Fact -Name 'Oracle CLOB: precondition - the garbage collector ran while the text was read' -Ok ($collections -ge 10) -Detail "$collections collections during 60 reads"
+                Test-Fact -Name 'Oracle CLOB: read after a Write-OraTable or an Import-OraTable, it comes back as stored' -Ok ($differ -eq 0) -Detail "$differ of 60 reads differ"
+
+                $failed = 0
+                $differ = 0
+                foreach ($round in 1..30) {
+                    try {
+                        # Fails on its first row, on a division by zero, with the CLOB in that row
+                        Invoke-OraQuery -Connection $connection -Query "SELECT big, 1 / (id - id) AS never FROM $text"
+                    } catch {
+                        $failed++
+                    }
+                    foreach ($read in 1..2) {
+                        $got = Invoke-OraQuery -Connection $connection -Query "SELECT big FROM $text" -As SingleValue
+                        if ($got -cne $big) { $differ++ }
+                    }
+                }
+                Test-Fact -Name 'Oracle CLOB: precondition - the query that is meant to fail failed all 30 times' -Ok ($failed -eq 30) -Detail "$failed of 30"
+                Test-Fact -Name 'Oracle CLOB: read after a failed query, it comes back as stored' -Ok ($differ -eq 0) -Detail "$differ of 60 reads differ"
+            }
         } finally {
-            foreach ($name in $table, $back, $binary) {
+            foreach ($name in $table, $back, $binary, $text) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name) -EnableException:$false
             }
             $connection.Close()
