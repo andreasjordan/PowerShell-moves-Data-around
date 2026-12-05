@@ -25,9 +25,12 @@
 #   there. The scenario data cannot show it: StackExchange holds integers, timestamps and text. On an
 #   en-US machine the check would pass with the defect in place, so the culture is set rather than
 #   assumed, and the first fact checks that it really is armed.
-# - The fixture insert names DateTime2 for SQL Server. SqlClient binds a .NET DateTime as the old
-#   DATETIME type, which rounds to 1/300 of a second, so an unguarded insert moves the milliseconds
-#   before the function under test ever sees them, and the failure looks like a bug in Read-SqlQuery.
+# - The fixture is inserted through Invoke-*Query with a DateTime parameter and no type named, and
+#   that is a check of its own. SqlClient binds a .NET DateTime as the old DATETIME type, which
+#   counts in 1/300 of a second: SQL Server stored 53, 907, 0 and 0 milliseconds for this fixture, and
+#   the last row a year late, until Invoke-SqlQuery started to name DATETIME2 itself. A failure of
+#   the first block of SQL Server is therefore more likely a fixture that went in wrong than a
+#   Read-SqlQuery that read wrong.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. Seconds, not minutes.
 
@@ -80,7 +83,8 @@ function Compare-ToFixture {
         $want = $fixture[$index]
         if ([int]$got.id -ne $want.id) { "id $($got.id) != $($want.id)" }
         if ($got.name -cne $want.name) { "name [$($got.name)] != [$($want.name)]" }
-        if ($got.ts -ne $want.ts) { "ts [$($got.ts)] != [$($want.ts)]" }
+        # Formatted, because "$($got.ts)" drops the milliseconds and prints two equal values
+        if ($got.ts -ne $want.ts) { 'ts [{0:o}] != [{1:o}]' -f $got.ts, $want.ts }
         # Normalised first, because the amount comes back as a Decimal from SqlClient and Npgsql and as
         # a Double from ODP.NET and from ConvertFrom-Json - and the Double 12.34 is not the Decimal
         # 12.34, see the header. Rounding to the two decimals of the column changes nothing that
@@ -124,8 +128,6 @@ try {
             SizeColumn   = 'Pages'
             Create       = 'CREATE TABLE {0} (id INT NOT NULL, name NVARCHAR(100) NULL, ts DATETIME2(3) NULL, amount DECIMAL(10,2) NULL)'
             Insert       = 'INSERT INTO {0} (id, name, ts, amount) VALUES (@id, @name, @ts, @amount)'
-            # TRAP: without this the fixture loses its own milliseconds. See the header.
-            InsertTypes  = @{ ts = 'DateTime2' }
             Filter       = 'SELECT * FROM {0} WHERE id = @wanted'
             CreateBinary = 'CREATE TABLE {0} (id INT NOT NULL, blob_column VARBINARY(MAX) NULL)'
             InsertBinary = 'INSERT INTO {0} (id, blob_column) VALUES (1, 0x89504E47)'
@@ -188,7 +190,6 @@ try {
                     Query           = $provider.Insert -f $table
                     ParameterValues = @{ id = $row.id ; name = $row.name ; ts = $row.ts ; amount = $row.amount }
                 }
-                if ($provider.InsertTypes) { $insertParams.ParameterTypes = $provider.InsertTypes }
                 & $provider.Invoke @insertParams
             }
 

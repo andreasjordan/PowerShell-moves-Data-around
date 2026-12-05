@@ -50,6 +50,10 @@ function Get-SqlDataReader {
                 $parameter.ParameterName = $parameterName
                 if (($null -ne $ParameterTypes) -and ($null -ne $ParameterTypes[$parameterName])) {
                     $parameter.SqlDbType = $ParameterTypes[$parameterName]
+                } elseif ($ParameterValues[$parameterName] -is [datetime]) {
+                    # SqlClient binds a DateTime as the old DATETIME, which counts in 1/300 of a second. So
+                    # .052 arrives as .053, and 23:59:59.999 as midnight of the next day.
+                    $parameter.SqlDbType = 'DateTime2'
                 }
                 $parameter.Value = $ParameterValues[$parameterName]
                 if ($null -eq $parameter.Value) {

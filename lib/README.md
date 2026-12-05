@@ -63,6 +63,13 @@ Prefixes: **Sql** = SQL Server · **Ora** = Oracle · **Pg** = PostgreSQL · **M
 | `Read-MdbCollection` | Query a collection with `-Filter`, `-Project`, `-Sort`, `-First`, `-Last`, `-Skip`. |
 | `Get-SqlDataReader` / `Get-OraDataReader` / `Get-PgDataReader` | Return an open data reader over a `-Table` or a `-Query`, to be piped into a `Write-*Table`. |
 
+**On SQL Server a `DateTime` parameter is bound as `DATETIME2`**, unless `-ParameterTypes` names
+something else. Left to itself `SqlClient` binds it as the old `DATETIME`, which counts in 1/300 of a
+second: `.052` arrives as `.053`, `.001` as `.000`, and `23:59:59.999` as midnight of the next day.
+`Invoke-SqlQuery`, `Read-SqlQuery` and `Get-SqlDataReader` carry the same three lines for it, in the
+place where the Oracle functions carry their CLOB guard. Oracle and PostgreSQL keep the value as it
+is, so their functions have no such line.
+
 ### Writing
 
 | Function | Purpose |
