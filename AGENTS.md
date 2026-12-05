@@ -507,7 +507,7 @@ shipped functions and agreed on every one:
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people |
 | `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
-| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; the sibling's `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.ps1` prints the count and deliberately does not assert it |
+| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42, 62 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; the sibling's `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.ps1` prints the count and deliberately does not assert it |
 | ProjectStatus | 9 rows after blanks are dropped, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons, 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB**, byte-identical by MD5 and length — and check they are not `NULL` first, because the `photo` rows exist with a `NULL` image until demo 4's first section loads them |
 | PhotoService transfer | first pass ~3.5 s, later passes ~0.37 s; the watermarks in the log are the point |

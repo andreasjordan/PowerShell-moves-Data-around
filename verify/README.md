@@ -107,9 +107,9 @@ print if the thing under test were absent.**
 is printed rather than asserted. Two cases in particular:
 
 - **Oracle's `SDO_UTIL.TO_WKTGEOMETRY` is non-deterministic on purpose.** It fails for a varying
-  subset of the same 258 rows — seen at 26, 31, 39, 40, 42 and 64 — and the sibling's `DIFFERENCES.md`
-  lists four rejected explanations. `03_geodata.ps1` prints the count and asserts only that the
-  failure is not total. Do not turn the printed number into an expected value.
+  subset of the same 258 rows — seen at 26, 31, 39, 40, 42, 62 and 64 — and the sibling's
+  `DIFFERENCES.md` lists four rejected explanations. `03_geodata.ps1` prints the count and asserts
+  only that the failure is not total. Do not turn the printed number into an expected value.
 - **The PhotoService transfer timings depend on how long the shop has been running.** `04` asserts the
   shape — the first pass carries the backlog, later passes do not — and prints the milliseconds.
 
