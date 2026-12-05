@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Four traps this script exists to keep caught:
+# Five traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -37,6 +37,10 @@
 #   could go. The last block of Oracle is what says it cannot: taken out one at a time, they left
 #   23 to 30 of 60 reads with the right length and the wrong content. Nothing in the scenarios
 #   reads a CLOB that large after a query that failed, so nothing else would notice.
+# - A Write-*Table that gives up before the first row has to dispose the data reader it was handed
+#   all the same, and each early return has to do that for itself. Write-SqlTable did not in four
+#   of them, so an Oracle reader handed to it stayed open, which is how the trap above begins. No
+#   scenario makes a writer give up, so none of them would notice this one either.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
 # last block of Oracle.
@@ -54,6 +58,7 @@ $table = 'Verify_LibGrid'
 $back = 'Verify_LibGrid_Back'
 $binary = 'Verify_LibGrid_Binary'
 $text = 'Verify_LibGrid_Text'
+$view = 'Verify_LibGrid_View'
 $collection = 'Verify_LibGrid'
 
 # The fixture. Five rows, and every column is carrying something a careless implementation loses:
@@ -139,6 +144,7 @@ try {
             Filter       = 'SELECT * FROM {0} WHERE id = @wanted'
             CreateBinary = 'CREATE TABLE {0} (id INT NOT NULL, blob_column VARBINARY(MAX) NULL)'
             InsertBinary = 'INSERT INTO {0} (id, blob_column) VALUES (1, 0x89504E47)'
+            SetupFailure = @{ Table = $back ; BatchSize = -1 }
             Drop         = 'DROP TABLE IF EXISTS {0}'
         }
         @{
@@ -173,6 +179,7 @@ try {
             Filter       = 'SELECT * FROM {0} WHERE id = :wanted'
             CreateBinary = 'CREATE TABLE {0} (id NUMBER(10) NOT NULL, blob_column BLOB NULL)'
             InsertBinary = "INSERT INTO {0} (id, blob_column) VALUES (1, HEXTORAW('89504E47'))"
+            SetupFailure = @{ Table = $back ; BatchSize = -1 }
             Drop         = 'DROP TABLE IF EXISTS {0}'
         }
     )
@@ -185,6 +192,8 @@ try {
         Write-VerifyLine "--- $label ---"
 
         try {
+            # The view first: PostgreSQL does not drop a table that a view still reads from
+            & $provider.Invoke -Connection $connection -Query "DROP VIEW IF EXISTS $view"
             foreach ($name in $table, $back, $binary, $text) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name)
             }
@@ -347,6 +356,46 @@ try {
                 -Ok ($landed.Count -eq 3 -and $landed[0] -eq 25.90d -and $landed[1] -eq 12.95d -and $landed[2] -eq 12.34d) -Detail "$landed"
 
             ##########################################################################
+            # The data reader a Write-*Table was handed
+            ##########################################################################
+
+            # A Write-*Table disposes the data reader it is handed, and that has to hold on every
+            # way out of the function, also on the ones that give up before the first row. Each
+            # case below makes it give up at one step, and then the reader is asked whether it is
+            # closed. The reader comes from Oracle for all three, because that is where a reader
+            # left open does damage - the next block is about that. Oracle is the last provider
+            # in the list, so its connection is still open while the other two are checked.
+            # Write-PgTable has no fourth case: -BatchSize only paces its progress bar, and a COPY
+            # that cannot start says so when the first row is written.
+            & $provider.Invoke -Connection $connection -Query "CREATE VIEW $view AS SELECT * FROM $back"
+            $fromOracle = "SELECT 11 AS id, 'from a reader' AS name FROM dual"
+            $waysOut = @(
+                @{ When = 'the target is not there' ; Step = 'Getting target schema table failed' ; Query = $fromOracle ; Arguments = @{ Table = 'Verify_LibGrid_Missing' } }
+                @{ When = 'the target lacks a column of the source' ; Step = 'No target column' ; Query = "SELECT 11 AS id, 'x' AS surplus FROM dual" ; Arguments = @{ Table = $back } }
+                @{ When = 'the target cannot be truncated' ; Step = 'Truncating table failed' ; Query = $fromOracle ; Arguments = @{ Table = $view ; TruncateTable = $true } }
+            )
+            if ($provider.SetupFailure) {
+                $waysOut += @{ When = 'the bulk copy cannot be set up' ; Step = 'Initializing bulk copy failed' ; Query = $fromOracle ; Arguments = $provider.SetupFailure }
+            }
+            foreach ($wayOut in $waysOut) {
+                $reader = Get-OraDataReader -Connection $stackexchange.OraConnection -Query $wayOut.Query
+                $arguments = $wayOut.Arguments
+                $raised = 'nothing thrown'
+                try {
+                    & $provider.Write -Connection $connection -DataReader $reader @arguments
+                } catch {
+                    $raised = ("$_" -split "`n")[0]
+                }
+                # The step is part of the fact: a call that failed somewhere else, or not at all,
+                # says nothing about this way out
+                Test-Fact -Name "$label $($provider.Write): the reader it was handed is closed when $($wayOut.When)" `
+                    -Ok ($raised -like "$($wayOut.Step)*" -and $reader.IsClosed) -Detail "closed: $($reader.IsClosed), after: $raised"
+
+                # So that a reader this function left open is not there for the next block to meet
+                $reader.Dispose()
+            }
+
+            ##########################################################################
             # A data reader that is left to the garbage collector
             ##########################################################################
 
@@ -412,6 +461,7 @@ try {
                 Test-Fact -Name 'Oracle CLOB: read after a failed query, it comes back as stored' -Ok ($differ -eq 0) -Detail "$differ of 60 reads differ"
             }
         } finally {
+            & $provider.Invoke -Connection $connection -Query "DROP VIEW IF EXISTS $view" -EnableException:$false
             foreach ($name in $table, $back, $binary, $text) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name) -EnableException:$false
             }

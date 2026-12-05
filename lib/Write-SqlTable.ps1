@@ -73,6 +73,7 @@ function Write-SqlTable {
         try {
             $sourceSchemaTable = $DataReader.GetSchemaTable()
         } catch {
+            if ($PSBoundParameters.Keys -contains 'DataReader') { $DataReader.Dispose() }
             Stop-PSFFunction -Message "Getting source schema table failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
             return
         }
@@ -83,6 +84,7 @@ function Write-SqlTable {
                 Write-PSFMessage -Level Verbose -Message "Adding column mapping: $sourceColumnName -> $targetColumnName"
                 $columnMappings += [System.Data.SqlClient.SqlBulkCopyColumnMapping]::new($sourceColumnName, $targetColumnName)
             } else {
+                if ($PSBoundParameters.Keys -contains 'DataReader') { $DataReader.Dispose() }
                 Stop-PSFFunction -Message "No target column for source column $sourceColumnName found." -Target $Table -EnableException $EnableException
                 return
             }
@@ -105,6 +107,7 @@ function Write-SqlTable {
             $null = $command.ExecuteNonQuery()
             $command.Dispose()
         } catch {
+            if ($PSBoundParameters.Keys -contains 'DataReader') { $DataReader.Dispose() }
             Stop-PSFFunction -Message "Truncating table failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
             return
         } finally {
@@ -149,6 +152,7 @@ function Write-SqlTable {
         })
     } catch {
         if ($bulkCopy) { $bulkCopy.Dispose() }
+        if ($PSBoundParameters.Keys -contains 'DataReader') { $DataReader.Dispose() }
         Stop-PSFFunction -Message "Initializing bulk copy failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
         return
     }

@@ -72,6 +72,7 @@ function Write-OraTable {
         try {
             $sourceSchemaTable = $DataReader.GetSchemaTable()
         } catch {
+            if ($PSBoundParameters.Keys -contains 'DataReader') { $DataReader.Dispose() }
             Stop-PSFFunction -Message "Getting source schema table failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
             return
         }
