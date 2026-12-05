@@ -36,7 +36,9 @@ probably right. If it adds abstraction, indirection or defensive layers, it is p
 | The outbox is a real transaction | `photoservice-app.ps1` wraps the `UPDATE order_header` and the `INSERT INTO order_event` in one `BeginTransaction`, for payments and for shipments. **Do not split them again** — the invariant is checked by `verify/06_eventstreaming.ps1`, in both directions and with a precondition that there were rows to compare. The order header and its details are one transaction too; what is deliberate there is that the Kafka events are produced *after* the commit, never inside it. |
 | The topic is emptied at startup | `Remove-KfkTopic` is called next to `Remove-MdbCollection`, so the reset is complete. The application restarts its ids at 1, so a topic that outlives the tables holds one `Added customer` with `id = 1` per start, and demo 06's replay dies on `Violation of PRIMARY KEY constraint 'customer_pk'`. **The history demo 06 teaches is across readers, not across application starts** — a new group id still replays the whole topic. |
 | Stored timestamps are truncated to milliseconds | `Get-LocalTimestamp` hands over whole milliseconds because every column that receives one is `TIMESTAMP(3)`. Otherwise the topic carries `09:46:49.0523691` while PostgreSQL holds `09:46:49.052`, and a replay through demo 06 lands a different value in SQL Server than demo 04's direct transfer. |
-| `lib/Write-PgTable.ps1` | Loads through `COPY`, using Npgsql's `BeginTextImport` — the counterpart of the `SqlBulkCopy` and `OracleBulkCopy` its two siblings use. The copy format is text, so `DateTime` and `byte[]` are formatted by hand and `-BatchSize` only paces the progress bar; read the notes in `lib/README.md` before touching any of that. |
+| `lib/Write-PgTable.ps1`, `lib/Import-PgTable.ps1` | Both load through `COPY`, using Npgsql's `BeginTextImport` — the counterpart of the `SqlBulkCopy` and `OracleBulkCopy` their siblings use. The copy format is text, so `DateTime` and `byte[]` are formatted by hand and `-BatchSize` only paces the progress bar; read the notes in `lib/README.md` before touching any of that. |
+| A `Double` is not a `Decimal`, and on PowerShell 7.7 it shows | On .NET 11 the `Double` `12.34` converts to the `Decimal` `12.339999999999999857891452848`, and so does the cast `[decimal]'12.34'`. Windows PowerShell 5.1 gives `12.34` for both. `SqlBulkCopy` cuts such a value off at the scale of the column, so `Write-SqlTable` and `Import-SqlTable` hand a `Double` to a `DECIMAL` column as its text. **That one line is what keeps demo 06's prices right** — every JSON number is a `Double`. Do not remove it, and do not turn it into a cast. Oracle rounds by itself and `COPY` takes text. |
+| The `DataTable`s are culture invariant | `Write-SqlTable`, `Write-OraTable`, `Import-SqlTable` and `Import-OraTable` set `Locale` to the invariant culture. Without it a text with a decimal point lands a hundred times too large on a German machine and correctly on an English one. The lab data cannot show this — `verify/lib_grid.ps1` runs under de-DE on purpose to keep it caught. |
 | The Azure SQL bonus sections | At the end of `demo/02_stackexchange.ps1` and `demo/04_photoservice.ps1`. They need Azure resources, the `Az` module, a firewall rule and two environment variables, so they are not local and are not part of a normal run. |
 | Oracle's first start | **About two minutes, not fifteen.** The image ships a prebuilt XE and starts it; there is no database-creation phase. The 15 minutes in `wait_for` is a timeout margin, not a measurement. Do not repeat a duration you have not measured. |
 
@@ -269,8 +271,8 @@ out in `05` on purpose.
 | `demo/` | The six numbered demo scripts plus the per-scenario `init_*.ps1` connection bootstraps. |
 | `docker/` | `docker-compose.yaml`, the per-scenario database init SQL/sh/js, and the PhotoService application. |
 | `lib/` | 41 dot-sourced functions — the data access layer. The `*.dll` files are downloaded, not committed. |
-| `verify/` | The known-good numbers as runnable scripts, one per scenario, plus `Invoke-Verify.ps1` and `Verify-Common.ps1`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
-| `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
+| `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.ps1` for the `lib/` functions no scenario reaches, `Invoke-Verify.ps1` and `Verify-Common.ps1`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
+| `SIBLING-FINDINGS.md` | The cross-repository work queue. One entry is open: finding 25, whether `Write-PgTable` moves to Npgsql's binary `COPY`. It is measured and waits for a decision. |
 
 ## The lib/ naming grid
 
@@ -286,7 +288,7 @@ verb families are:
 | `Get-*DataReader` | Return an open `DbDataReader` for streaming into a `Write-*Table`. |
 | `Write-*Table`, `Write-MdbCollection`, `Write-KfkTopic` | Bulk-load objects or a data reader into a table. |
 | `Import-*Table` / `Export-*Table` | File to table and table to file. |
-| `Get-*TableInformation` | Column metadata for a table. |
+| `Get-*TableInformation` | Row count and size per table. |
 | `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download and load the driver DLLs from nuget.org. |
 | `Get-MioFile`, `Get-MioFileList`, `Set-MioFile`, `Remove-MioFile` | Object storage operations. |
 
@@ -480,11 +482,13 @@ The table below exists as scripts. **Run those instead of writing new ones**, an
 than starting again in a scratchpad:
 
 ```powershell
-.\verify\Invoke-Verify.ps1              # all six, ten to fifteen minutes
+.\verify\Invoke-Verify.ps1              # everything, about three and a half minutes
 .\verify\Invoke-Verify.ps1 -Only 06     # one scenario
+.\verify\Invoke-Verify.ps1 -Only lib    # the lib/ functions no scenario reaches, seconds
 ```
 
-97 checks over the six scenarios. `verify/README.md` says what each script covers, what it changes, and
+104 checks over the six scenarios, and 88 more in `lib_grid.ps1`, which is deliberately unnumbered
+because it is not a scenario. `verify/README.md` says what each script covers, what it changes, and
 why two numbers are printed rather than asserted. It is **not** a test suite: no Pester, no CI, no
 fixtures, and `01_setup.ps1` does not call it. A throwaway check takes its bugs with it, which is the
 argument for the folder.

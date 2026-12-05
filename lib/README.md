@@ -71,13 +71,29 @@ Prefixes: **Sql** = SQL Server · **Ora** = Oracle · **Pg** = PostgreSQL · **M
 | `Write-MdbCollection` | Insert objects into a collection. `-Convert` reshapes each object, `-Id` and `-Property` control upserts. |
 | `Remove-MdbCollection` | Drop a collection. |
 
-The three table writers are siblings underneath as well as from the outside: each uses its own
-database's bulk path — `SqlBulkCopy`, `OracleBulkCopy` and, for PostgreSQL, `COPY` through Npgsql's
-`BeginTextImport`.
+The three table writers are siblings underneath as well as from the outside, and so are the three
+importers further down: each uses its own database's bulk path — `SqlBulkCopy`, `OracleBulkCopy` and,
+for PostgreSQL, `COPY` through Npgsql's `BeginTextImport`.
 
-**`-BatchSize` means something different in `Write-PgTable`.** A `COPY` is one stream, so there is
-nothing to split into batches and the parameter only says how often progress is reported. The two
-other writers still hand it to their bulk copy as a real batch size.
+**`-BatchSize` means something different in `Write-PgTable` and `Import-PgTable`.** A `COPY` is one
+stream, so there is nothing to split into batches and the parameter only says how often progress is
+reported. The SQL Server and Oracle functions still hand it to their bulk copy as a real batch size.
+
+Two things about the SQL Server and Oracle ones, because they fill a typed `DataTable` and that
+converts whatever it is handed into the type of the column:
+
+- **The `DataTable` is set to the invariant culture.** Left alone it converts a text in the culture
+  of the machine, so on a German one the text `9876.54` lands as `987654` — silently, and only there.
+  An XML attribute is always text, and so is every property `Import-Csv` hands out.
+- **`Write-SqlTable` and `Import-SqlTable` hand a `Double` to a `DECIMAL` column as its text.** A
+  `Double` is not the number it prints as: on PowerShell 7.7, which runs on .NET 11, `25.9` becomes
+  the `Decimal` `25.899999999999998578`, and `SqlBulkCopy` cuts that off at the scale of the target
+  column instead of rounding. `25.90` lands as `25.89`. Every JSON number is a `Double`, so this is
+  what demo 06 replays its prices through. **Do not replace the text by a cast**: on the same
+  runtime `[decimal]'12.34'` is `12.339999999999999857891452848` as well, while the `DataTable`
+  reads the text exactly. Windows PowerShell 5.1 gets all of it right, which is how this stayed
+  hidden. The Oracle functions need no such line — Oracle rounds to the scale of the column itself —
+  and `COPY` takes text anyway.
 
 Three more things about the PostgreSQL one, because its copy format is text and every value is
 escaped by hand:
@@ -91,13 +107,28 @@ escaped by hand:
   `Write-SqlTable` and `Write-OraTable` refuse it. The other direction is allowed: a target column the
   source does not have is not named in the `COPY` at all, so it keeps its default.
 
+**`Write-PgTable` writes its escaping and its progress bar out twice, once per input path, and
+`Import-PgTable` has the escaping a third time. That is deliberate.** Each loop reads from top to
+bottom without a jump into a helper, and `lib/` stays plain functions in plain files with nothing
+private between them. `Import-PgTable` has the shorter copy because a file hands out neither a
+`byte[]` nor a `DBNull`.
+
 ### Files and tables
 
 | Function | Purpose |
 | --- | --- |
 | `Import-SqlTable` / `Import-OraTable` / `Import-PgTable` | Read a file at `-Path` into `-Table`, with `-ColumnMap`, `-Encoding`, `-BatchSize` and `-TruncateTable`. |
 | `Export-SqlTable` / `Export-OraTable` / `Export-PgTable` | Write `-Table` out to `-Path`. |
-| `Get-SqlTableInformation` / `Get-OraTableInformation` / `Get-PgTableInformation` | Column metadata for one or more tables, used to build column mappings. |
+| `Get-SqlTableInformation` / `Get-OraTableInformation` / `Get-PgTableInformation` | Row count and size per table. Without `-Table`, every table of the current schema. The size is `Pages`, `Blocks` or `Bytes`, because the three databases answer in three units. |
+
+`Import-*Table` reads two formats and tells them apart by the first line: the StackExchange XML with
+one `<row … />` per line, and one JSON object per line, which is what `Export-*Table` writes. So a
+table that was exported can be imported again. An XML attribute is always text; a JSON line hands out
+typed values, and the two points above about a typed `DataTable` are about exactly that difference.
+
+**Nothing in `demo/` calls `Read-*Query`, `Export-*Table` or `Get-*TableInformation`**, and nothing
+does in the sibling either. They are here so that the two libraries can be shown side by side without
+a hole in one of them. `verify/lib_grid.ps1` is their one caller.
 
 ### Event streaming
 
@@ -243,16 +274,17 @@ provider:
 | Bulk write | ✔ `Write-SqlTable` | ✔ `Write-OraTable` | ✔ `Write-PgTable` | ✔ `Write-MdbCollection` | ✔ `Write-KfkTopic` | — |
 | File → table | ✔ `Import-SqlTable` | ✔ `Import-OraTable` | ✔ `Import-PgTable` | — | — | — |
 | Table → file | ✔ `Export-SqlTable` | ✔ `Export-OraTable` | ✔ `Export-PgTable` | — | — | — |
-| Column metadata | ✔ `Get-SqlTableInformation` | ✔ `Get-OraTableInformation` | ✔ `Get-PgTableInformation` | — | — | — |
+| Row count and size | ✔ `Get-SqlTableInformation` | ✔ `Get-OraTableInformation` | ✔ `Get-PgTableInformation` | — | — | — |
 | Drop | — | — | — | ✔ `Remove-MdbCollection` | ✔ `Remove-KfkTopic` | ✔ `Remove-MioFile` |
 | Whole files | — | — | — | — | — | ✔ `Get-MioFile`, `Get-MioFileList`, `Set-MioFile` |
 | Load the driver | — | ✔ `Import-OraLibrary` | ✔ `Import-PgLibrary` | — | ✔ `Import-KfkLibrary` | — |
 
 Why the dashes are dashes:
 
-- No `Import-Mdb*` / `Export-MdbCollection` and no `Get-MdbTableInformation` — the MongoDB demo writes
-  objects that come from a relational source, and a schemaless collection has no column metadata to
-  return.
+- No `Import-Mdb*` / `Export-MdbCollection` — the MongoDB demo writes objects that come from a
+  relational source.
+- No `Get-MdbTableInformation` — `Get-MdbcData -Count` of the Mdbc module already says how many
+  documents a collection holds, so a wrapper would have nothing to add.
 - No `Get-MdbDataReader` — `Read-MdbCollection` already streams.
 - No `Write-MioTable` or `Import-Mio*` — MinIO stores whole files, so `Set-MioFile` and `Get-MioFile`
   cover it.
