@@ -79,6 +79,7 @@ you like:
 | `docker/` | The compose file, the database init scripts and the PhotoService application. |
 | `lib/` | The functions that do the actual work. See [lib/README.md](lib/README.md) for an overview. |
 | `verify/` | Scripts that check the demos still do what they claim, against the running containers. Not a test suite and not part of the setup — see [verify/README.md](verify/README.md). Run `.\verify\Invoke-Verify.ps1` when you want to know that everything still works. |
+| `measure/` | One script that measures PostgreSQL's `COPY` in its text format against its binary format. It is the PowerShell half of [COPY-TEXT-OR-BINARY.md](https://github.com/andreasjordan/Python-moves-Data-around/blob/main/COPY-TEXT-OR-BINARY.md) in the sibling repository, which shows the two side by side and says why the functions here use text. |
 
 
 

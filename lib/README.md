@@ -122,10 +122,11 @@ private between them. `Import-PgTable` has the shorter copy because a file hands
 
 **`COPY` has a binary format as well. It was measured, and not taken.** Npgsql's `BeginBinaryImport`
 takes the value itself and needs no escaping. But it needs the type of every target column, and it
-refuses the text that `Import-PgTable` reads out of a file. For the transfer of demo 02 it took about
-3.5 seconds where text takes 4 to 5.5. The sibling has the whole comparison, with the code of both
-formats in both languages:
+refuses the text that `Import-PgTable` reads out of a file. For the transfer of demo 02 it took 3.5
+seconds in the median of five rounds, where text takes 5.8. The sibling has the whole comparison, with
+the code of both formats in both languages:
 [COPY-TEXT-OR-BINARY.md](https://github.com/andreasjordan/Python-moves-Data-around/blob/main/COPY-TEXT-OR-BINARY.md).
+`measure/copy_text_or_binary.ps1` is the script that produced the PowerShell half of its numbers.
 
 ### Files and tables
 

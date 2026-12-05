@@ -273,6 +273,7 @@ out in `05` on purpose.
 | `docker/` | `docker-compose.yaml`, the per-scenario database init SQL/sh/js, and the PhotoService application. |
 | `lib/` | 41 dot-sourced functions — the data access layer. The `*.dll` files are downloaded, not committed. |
 | `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.ps1` for the `lib/` functions no scenario reaches, `Invoke-Verify.ps1` and `Verify-Common.ps1`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
+| `measure/` | `copy_text_or_binary.ps1`, the PowerShell half of the sibling's `COPY-TEXT-OR-BINARY.md`: text `COPY` as shipped against binary `COPY`, five rounds each. It holds a binary version of the loop of `Write-PgTable` that is deliberately **not** in `lib/` — the decision was text, so do not move it there. **Not a verify script**: it prints times and asserts nothing, and `Invoke-Verify.ps1` does not run it. Needs the containers up, about six minutes. When it changes, the numbers on that page are the ones to check. |
 | `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
 
 ## The lib/ naming grid
