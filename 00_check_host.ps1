@@ -3,8 +3,8 @@
 # The setup owns WSL2 and this repository working tree. It does not install anything on your
 # machine and it does not change your machine's configuration - see "The setup owns WSL2, not your
 # machine" in AGENTS.md. Everything below is therefore yours to install, and this script exists so
-# that a missing piece is named in seconds rather than found after a quarter of an hour of Oracle
-# starting up.
+# that every missing piece is named in seconds and at once, rather than one at a time by whichever
+# step of the setup happens to need it.
 #
 # It has no dependencies, deliberately. It runs before anything is guaranteed to be there, so it
 # imports no module and prints with Write-Host rather than the Write-PSFMessage the rest of the
