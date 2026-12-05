@@ -273,7 +273,7 @@ out in `05` on purpose.
 | `docker/` | `docker-compose.yaml`, the per-scenario database init SQL/sh/js, and the PhotoService application. |
 | `lib/` | 41 dot-sourced functions — the data access layer. The `*.dll` files are downloaded, not committed. |
 | `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.ps1` for the `lib/` functions no scenario reaches, `Invoke-Verify.ps1` and `Verify-Common.ps1`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
-| `SIBLING-FINDINGS.md` | The cross-repository work queue. One entry is open: finding 25, whether `Write-PgTable` moves to Npgsql's binary `COPY`. It is measured and waits for a decision. |
+| `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
 
 ## The lib/ naming grid
 
