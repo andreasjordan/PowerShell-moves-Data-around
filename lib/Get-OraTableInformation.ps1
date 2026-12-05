@@ -19,6 +19,7 @@ function Get-OraTableInformation {
         }
 
         foreach ($tbl in $Table) {
+            $tbl = $tbl.ToUpper()
             Write-PSFMessage -Level Verbose -Message "Getting information about $tbl"
             $blocks = Invoke-OraQuery -Query 'SELECT NVL(SUM(blocks), 0) FROM user_segments WHERE segment_name = :segment_name' -ParameterValues @{ segment_name = $tbl } @queryParams
             $rows = Invoke-OraQuery -Query "SELECT COUNT(*) FROM $tbl" @queryParams

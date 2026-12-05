@@ -15,13 +15,13 @@ function Get-PgTableInformation {
 
         if ($Table.Count -eq 0) {
             Write-PSFMessage -Level Verbose -Message "Getting list of tables in current schema"
-            $Table = Invoke-PgQuery -Query "SELECT table_name FROM information_schema.tables WHERE table_catalog LIKE '$($Connection.Database)' AND table_schema = 'public' AND table_type LIKE 'BASE_TABLE'" @queryParams | Sort-Object
+            $Table = Invoke-PgQuery -Query "SELECT table_name FROM information_schema.tables WHERE table_catalog = :database AND table_schema = 'public' AND table_type LIKE 'BASE_TABLE'" -ParameterValues @{ database = $Connection.Database } @queryParams | Sort-Object
         }
 
         foreach ($tbl in $Table) {
             $tbl = $tbl.ToLower()
             Write-PSFMessage -Level Verbose -Message "Getting information about $tbl"
-            $bytes = Invoke-PgQuery -Query "SELECT pg_relation_size(quote_ident('$tbl'))" @queryParams
+            $bytes = Invoke-PgQuery -Query 'SELECT pg_relation_size(quote_ident(:table_name))' -ParameterValues @{ table_name = $tbl } @queryParams
             $rows = Invoke-PgQuery -Query "SELECT COUNT(*) FROM $tbl" @queryParams
             [PSCustomObject]@{
                 Table = $tbl
