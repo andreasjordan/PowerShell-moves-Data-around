@@ -70,6 +70,34 @@ second: `.052` arrives as `.053`, `.001` as `.000`, and `23:59:59.999` as midnig
 place where the Oracle functions carry their CLOB guard. Oracle and PostgreSQL keep the value as it
 is, so their functions have no such line.
 
+**An Oracle data reader must never be left to the garbage collector.** ODP.NET disposes a reader that
+nobody disposed from the thread of the garbage collector, whenever that runs. A large CLOB that the
+same connection is reading at that moment arrives with the right length and the wrong content: later
+parts of the text stand where earlier ones belong. Nothing fails. A text of 90,000 characters never
+showed it, texts of 450,000 characters and more did, in 15 of 30 rounds with one reader left open per
+round.
+
+Every function here disposes the readers it opens. The driver leaves one behind by itself in two
+places, and three functions carry a line because of it:
+
+- **`OracleBulkCopy` leaves one per bulk copy when it has no column mappings**, and none when it has
+  them. So `Write-OraTable` and `Import-OraTable` map every column by name, although the `DataTable`
+  they hand over has the columns of the target already.
+- **`OracleDataAdapter` leaves one when a query fails on a row that carries a CLOB or BLOB.** Not
+  when the query succeeds, not without a LOB in the row, and not when it fails before the first row.
+  `Invoke-OraQuery` cannot reach that reader, so its `catch` block calls the garbage collector and
+  waits for it, at a moment when nothing is being read. That costs about a tenth of a second for
+  every query that fails.
+
+**Both look like lines that can go, and neither can.** Without the mappings 29 and 30 of 60 reads of
+a two million character CLOB came back wrong, without the collection 23 and 24 of 60. The Oracle
+block of `verify/lib_grid.ps1` is those reads.
+
+The same is true of a reader from `Get-OraDataReader`. Hand it to a `Write-*Table`, which disposes
+it, or dispose it yourself. `SqlClient` and `Npgsql` have no such trap, because they allow one open
+reader on a connection: there a reader that was left open stops the very next query, with a message
+that says so.
+
 ### Writing
 
 | Function | Purpose |
