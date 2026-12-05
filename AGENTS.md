@@ -41,7 +41,8 @@ probably right. If it adds abstraction, indirection or defensive layers, it is p
 | A `DateTime` parameter is `DATETIME2` on SQL Server | `Invoke-SqlQuery`, `Read-SqlQuery` and `Get-SqlDataReader` name `DATETIME2` for a `DateTime` value that has no entry in `-ParameterTypes`. `SqlClient` would bind the old `DATETIME`, which counts in 1/300 of a second. **The incremental section of demo 06 depends on it**: its `UPDATE … SET updated_at = @updated_at` stored a different value than the event carried for 186 of 205 payments without it. `verify/06_eventstreaming.ps1` does not reach that section — the fixture insert in `verify/lib_grid.ps1` is what keeps it caught. |
 | The `DataTable`s are culture invariant | `Write-SqlTable`, `Write-OraTable`, `Import-SqlTable` and `Import-OraTable` set `Locale` to the invariant culture. Without it a text with a decimal point lands a hundred times too large on a German machine and correctly on an English one. The lab data cannot show this — `verify/lib_grid.ps1` runs under de-DE on purpose to keep it caught. |
 | The Azure SQL bonus sections | At the end of `demo/02_stackexchange.ps1` and `demo/04_photoservice.ps1`. They need Azure resources, the `Az` module, a firewall rule and two environment variables, so they are not local and are not part of a normal run. |
-| Oracle's first start | **About two minutes, not fifteen.** The image ships a prebuilt XE and starts it; there is no database-creation phase. The 15 minutes in `wait_for` is a timeout margin, not a measurement. Do not repeat a duration you have not measured. |
+| Oracle is 26ai Free | `container-registry.oracle.com/database/free:23.26.4.0`, moved from Express Edition 21c on 2026-12-05, and the service name is `FREEPDB1`. **The compose volume is called `oracle26ai` on purpose.** It is mounted at `/opt/oracle`, which holds the software of the release next to the database, and docker fills a named volume from the image only while it is empty — so a volume belongs to one release, and the next image gets a new name too. A machine that had the lab before still has a `…_oracle` volume from Express Edition, about 11 GB that nothing uses. |
+| Oracle's first start | **About two minutes, not fifteen.** The image ships a prebuilt database and expands it; there is no database-creation phase. Measured on 26ai: 70 seconds from the start of the container to `DATABASE IS READY TO USE!`, and 148 seconds for the whole of `04_docker_compose.sh` on the run that created the volume. The 15 minutes in `wait_for` is a timeout margin, not a measurement. Do not repeat a duration you have not measured. |
 
 ## Demo scripts are stepped through, never run
 
@@ -467,7 +468,8 @@ So when the containers are up and the owner has said it is allowed:
   and checking one column would have confirmed it as correct, because that column's values all end in
   `.000`.
 - **Do not trust a passing check that could have got lucky.** `FETCH FIRST 3 ROWS ONLY` reported an
-  Oracle geometry read-back as working; over the whole table it fails for a fifth of the rows.
+  Oracle geometry read-back as working; over the whole table it failed for a fifth of the rows, on
+  the Express Edition image the lab used then.
 - Drive the shipped `lib/` functions rather than reimplementing their logic in the test, create and drop
   your own tables, and print `PASS`/`FAIL` per check.
 - **Before believing a `PASS`, ask what the check would print if the thing under test were absent.**
@@ -490,9 +492,9 @@ than starting again in a scratchpad:
 .\verify\Invoke-Verify.ps1 -Only lib    # the lib/ functions no scenario reaches, seconds
 ```
 
-104 checks over the six scenarios, and 88 more in `lib_grid.ps1`, which is deliberately unnumbered
+106 checks over the six scenarios, and 88 more in `lib_grid.ps1`, which is deliberately unnumbered
 because it is not a scenario. `verify/README.md` says what each script covers, what it changes, and
-why two numbers are printed rather than asserted. It is **not** a test suite: no Pester, no CI, no
+why the transfer timings are printed rather than asserted. It is **not** a test suite: no Pester, no CI, no
 fixtures, and `01_setup.ps1` does not call it. A throwaway check takes its bugs with it, which is the
 argument for the folder.
 
@@ -507,7 +509,7 @@ shipped functions and agreed on every one:
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people |
 | `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
-| Oracle `TO_WKTGEOMETRY` | non-deterministic on purpose — seen at 26, 31, 39, 40, 42, 62 and 64 failures over the same 258 rows. **Do not "fix" this or write down a mechanism**; the sibling's `DIFFERENCES.md` has four rejected explanations. `verify/03_geodata.ps1` prints the count and deliberately does not assert it |
+| Oracle `TO_WKTGEOMETRY` | **258 of 258** come back as WKT, and all **1096944** numbers in them equal the numbers that were sent. On Express Edition 21c the same call failed with `ORA-13199` for 8 to 77 of the rows, a different set in every session; the sibling's `DIFFERENCES.md` has that investigation. If a failure count ever shows up again, ask first which image is running |
 | ProjectStatus | 9 rows after blanks are dropped, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons, 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB**, byte-identical by MD5 and length — and check they are not `NULL` first, because the `photo` rows exist with a `NULL` image until demo 4's first section loads them |
 | PhotoService transfer | first pass ~3.5 s, later passes ~0.37 s; the watermarks in the log are the point |

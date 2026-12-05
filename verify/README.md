@@ -57,7 +57,7 @@ more than five minutes, and the whole run took 913 seconds. Without it the run t
 | --- | --- | --- |
 | `01_timesheets.ps1` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
 | `02_stackexchange.ps1` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | About a minute. Also covers `-ColumnMap` through Badges. |
-| `03_geodata.ps1` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid | About a minute. The Oracle read-back is reported, **not** asserted — see below. |
+| `03_geodata.ps1` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. |
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
@@ -104,14 +104,16 @@ were actually compared so the fold was doing work. **Before adding a `Test-Fact`
 print if the thing under test were absent.**
 
 **Do not assert a number nobody measured.** `AGENTS.md` records the known-good numbers; anything else
-is printed rather than asserted. Two cases in particular:
+is printed rather than asserted. One case in particular:
 
-- **Oracle's `SDO_UTIL.TO_WKTGEOMETRY` is non-deterministic on purpose.** It fails for a varying
-  subset of the same 258 rows — seen at 26, 31, 39, 40, 42, 62 and 64 — and the sibling's
-  `DIFFERENCES.md` lists four rejected explanations. `03_geodata.ps1` prints the count and asserts
-  only that the failure is not total. Do not turn the printed number into an expected value.
 - **The PhotoService transfer timings depend on how long the shop has been running.** `04` asserts the
   shape — the first pass carries the backlog, later passes do not — and prints the milliseconds.
+
+**A printed number can become a fact.** For as long as the lab ran Oracle Express Edition 21c,
+`03_geodata.ps1` printed how many of the 258 rows `SDO_UTIL.TO_WKTGEOMETRY` failed for — a different
+subset in every session — and asserted only that the failure was not total. On Oracle 26ai none fail,
+so the read-back is asserted now, down to every coordinate. The sibling's `DIFFERENCES.md` has the
+numbers of both.
 
 ## What they change
 

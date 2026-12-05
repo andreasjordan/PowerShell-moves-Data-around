@@ -186,7 +186,7 @@ nothing on the topic but `Added customer`.
 
 The repository is designed for and tested on a Windows 11 system with 32 GB of RAM. WSL2 is configured with Docker to run the databases inside containers.
 
-These containers are used: SQL Server 2025, Oracle Database Express Edition 21c, PostgreSQL with PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application. The exact image versions are pinned in `docker/docker-compose.yaml`.
+These containers are used: SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application. The exact image versions are pinned in `docker/docker-compose.yaml`.
 
 Two of the containers have a web interface:
 
@@ -370,6 +370,14 @@ the only thing it costs you is whatever you had not saved.
 
 It is also the only way to pick up a change to the init SQL under `docker/`, because those scripts run
 only when a volume is created.
+
+**If you installed the lab while it still ran Oracle Express Edition 21c:** the first `start_demo.ps1`
+after the update creates a new Oracle volume and leaves the old one where it is, and `down -v` does not
+remove it either, because the compose file no longer names it. It is about 11 GB that nothing uses:
+
+```
+wsl --user root docker volume rm powershell-moves-data-around_oracle
+```
 
 
 ### When something cannot connect
