@@ -48,6 +48,6 @@ function Read-PgQuery {
     } catch {
         Stop-PSFFunction -Message "Query failed: $($_.Exception.InnerException.Message)" -Target $command -EnableException $EnableException
     } finally {
-        $reader.Dispose()
+        if ($null -ne $reader) { $reader.Dispose() }
     }
 }
