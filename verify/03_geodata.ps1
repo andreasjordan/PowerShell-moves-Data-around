@@ -2,10 +2,10 @@
 # features, and PostGIS converts 258 of 258 with 0 invalid.
 #
 # The Oracle read-back is DELIBERATELY NOT ASSERTED. SDO_UTIL.TO_WKTGEOMETRY fails with ORA-13199 for
-# a varying subset of the same 258 rows - seen at 31, 39, 40, 42 and 64 - and that non-determinism is
-# documented with four rejected explanations in the sibling's DIFFERENCES.md. This script prints the
-# count and asserts only that the import itself worked and that the failure is not total. Do not turn
-# the printed number into an expected value.
+# a varying subset of the same 258 rows - seen at 26, 31, 39, 40, 42 and 64 - and that
+# non-determinism is documented with four rejected explanations in the sibling's DIFFERENCES.md.
+# This script prints the count and asserts only that the import itself worked and that the failure
+# is not total. Do not turn the printed number into an expected value.
 #
 # Needs SQL Server, PostgreSQL and Oracle running. Creates Verify_* tables and drops them again.
 #
@@ -166,8 +166,8 @@ try {
             }
         }
         Write-VerifyLine "      Oracle TO_WKTGEOMETRY: $wktOk of 258 converted, $wktFailures failed with ORA-13199"
-        Write-VerifyLine '      That count is non-deterministic on purpose - seen at 31, 39, 40, 42 and 64 over the'
-        Write-VerifyLine '      same 258 rows. Do not turn it into an expected value; see DIFFERENCES.md.'
+        Write-VerifyLine '      That count is non-deterministic on purpose - seen at 26, 31, 39, 40, 42 and 64 over'
+        Write-VerifyLine '      the same 258 rows. Do not turn it into an expected value; see DIFFERENCES.md.'
 
         Test-Fact -Name 'Oracle converts at least some geometries back to WKT' -Ok ($wktOk -gt 0) -Detail "$wktOk of 258 - a total failure would be a regression, a partial one is documented"
     } finally {
