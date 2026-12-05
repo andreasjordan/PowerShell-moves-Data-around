@@ -1,11 +1,11 @@
 # Reproduces the Geodata numbers from AGENTS.md: countries.geojson is 14643643 bytes with 258
-# features, and PostGIS converts 258 of 258 with 0 invalid.
+# features, PostGIS converts 258 of 258 with 0 invalid, and Oracle hands all 258 back as WKT with
+# every coordinate that went in.
 #
-# The Oracle read-back is DELIBERATELY NOT ASSERTED. SDO_UTIL.TO_WKTGEOMETRY fails with ORA-13199 for
-# a varying subset of the same 258 rows - seen at 26, 31, 39, 40, 42, 62 and 64 - and that
-# non-determinism is documented with four rejected explanations in the sibling's DIFFERENCES.md.
-# This script prints the count and asserts only that the import itself worked and that the failure
-# is not total. Do not turn the printed number into an expected value.
+# The Oracle read-back was printed and not asserted for as long as the lab ran Express Edition 21c:
+# its SDO_UTIL.TO_WKTGEOMETRY failed with ORA-13199 for a different subset of the same rows in
+# every session. Oracle 26ai does not, so it is a fact like the others now. The sibling's
+# DIFFERENCES.md has the numbers of both.
 #
 # Needs SQL Server, PostgreSQL and Oracle running. Creates Verify_* tables and drops them again.
 #
@@ -119,28 +119,22 @@ try {
     }
 
     ##########################################################################
-    # Oracle: the import is deterministic, the read-back is not
+    # Oracle: 258 of 258 on the way in, and the same coordinates on the way out
     ##########################################################################
 
-    # Oracle has no DROP TABLE IF EXISTS, and swallowing the exception with an empty catch would
-    # also swallow a real failure - so the table is asked about first
-    function Remove-OraTableIfPresent {
-        $exists = Invoke-OraQuery -Connection $geodata.OraConnection -As SingleValue `
-            -Query "SELECT COUNT(*) FROM user_tables WHERE table_name = 'VERIFY_COUNTRIES'"
-        if ($exists) { Invoke-OraQuery -Connection $geodata.OraConnection -Query 'DROP TABLE Verify_countries' }
-    }
-
-    Remove-OraTableIfPresent
+    Invoke-OraQuery -Connection $geodata.OraConnection -Query 'DROP TABLE IF EXISTS Verify_countries'
     Invoke-OraQuery -Connection $geodata.OraConnection -Query 'CREATE TABLE Verify_countries (name VARCHAR2(50), iso CHAR(3), geometry SDO_GEOMETRY)'
     try {
         Write-VerifyLine '      importing 258 geometries into Oracle, one at a time - this is the slow part'
         $oraFailures = 0
+        $sent = @{}
         foreach ($feature in $features) {
+            $sent[$feature.properties.name] = $feature.geometry | ConvertTo-Json -Depth 4 -Compress
             try {
                 Invoke-OraQuery -Connection $geodata.OraConnection -Query 'INSERT INTO Verify_countries VALUES (:name, :iso, SDO_UTIL.FROM_GEOJSON(:geometry))' -ParameterValues @{
                     name     = $feature.properties.name
                     iso      = $feature.properties.'ISO3166-1-Alpha-3'
-                    geometry = $feature.geometry | ConvertTo-Json -Depth 4 -Compress
+                    geometry = $sent[$feature.properties.name]
                 }
             } catch {
                 $oraFailures++
@@ -152,26 +146,31 @@ try {
         $oraRows = Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT COUNT(*) FROM Verify_countries' -As SingleValue
         Test-Fact -Name '258 rows in Oracle' -Ok ($oraRows -eq 258) -Detail "$oraRows rows"
 
-        # The read-back, row by row, because one failing row aborts a whole-table SELECT and the
-        # count is what we are after. The number below is INFORMATION, not an expectation.
-        $wktFailures = 0
-        $wktOk = 0
-        $rowNumbers = @(Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT ROWNUM AS rn FROM Verify_countries')
-        foreach ($rowNumber in $rowNumbers) {
-            try {
-                $null = Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT SDO_UTIL.TO_WKTGEOMETRY(geometry) AS wkt FROM (SELECT ROWNUM AS rn, geometry FROM Verify_countries) WHERE rn = :rn' -ParameterValues @{ rn = $rowNumber.rn } -As SingleValue
-                $wktOk++
-            } catch {
-                $wktFailures++
-            }
-        }
-        Write-VerifyLine "      Oracle TO_WKTGEOMETRY: $wktOk of 258 converted, $wktFailures failed with ORA-13199"
-        Write-VerifyLine '      That count is non-deterministic on purpose - seen at 26, 31, 39, 40, 42, 62 and 64 over'
-        Write-VerifyLine '      the same 258 rows. Do not turn it into an expected value; see DIFFERENCES.md.'
+        # The read-back in one statement for the whole table, the way the demo does it
+        $oraExport = @(Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT name, SDO_UTIL.TO_WKTGEOMETRY(geometry) AS wkt FROM Verify_countries')
+        $withWkt = @($oraExport | Where-Object { $_.wkt })
+        Test-Fact -Name 'Oracle converts 258 of 258 back to WKT' -Ok ($withWkt.Count -eq 258) -Detail "$($withWkt.Count) of $($oraExport.Count) rows carry a WKT"
 
-        Test-Fact -Name 'Oracle converts at least some geometries back to WKT' -Ok ($wktOk -gt 0) -Detail "$wktOk of 258 - a total failure would be a regression, a partial one is documented"
+        # A WKT that came back is not yet the geometry that went in. Every number of every row is
+        # compared with the number that was sent - as a number, because the same coordinate is
+        # 0.000092 in the WKT and 9.2E-05 in the JSON.
+        $number = [regex]'-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?'
+        $numbersSent = 0
+        $rowsDiffer = 0
+        foreach ($row in $withWkt) {
+            $source = $number.Matches($sent[$row.name])
+            $back = $number.Matches($row.wkt)
+            $numbersSent += $source.Count
+            $same = $source.Count -eq $back.Count
+            for ($i = 0; $same -and $i -lt $source.Count; $i++) {
+                $same = [double]$source[$i].Value -eq [double]$back[$i].Value
+            }
+            if (-not $same) { $rowsDiffer++ }
+        }
+        Test-Fact -Name 'precondition - the rows that came back had coordinates to compare' -Ok ($numbersSent -gt 0) -Detail "$numbersSent numbers were sent for them"
+        Test-Fact -Name 'every coordinate comes back from Oracle as the number that went in' -Ok ($rowsDiffer -eq 0) -Detail "$rowsDiffer of $($withWkt.Count) rows differ"
     } finally {
-        Remove-OraTableIfPresent
+        Invoke-OraQuery -Connection $geodata.OraConnection -Query 'DROP TABLE IF EXISTS Verify_countries'
     }
 
     $geodata.SqlConnection.Close()

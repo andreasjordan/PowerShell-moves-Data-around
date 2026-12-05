@@ -165,8 +165,7 @@ try {
             Filter       = 'SELECT * FROM {0} WHERE id = :wanted'
             CreateBinary = 'CREATE TABLE {0} (id NUMBER(10) NOT NULL, blob_column BLOB NULL)'
             InsertBinary = "INSERT INTO {0} (id, blob_column) VALUES (1, HEXTORAW('89504E47'))"
-            # Oracle has no DROP TABLE IF EXISTS before 23, so the exception is swallowed in PL/SQL
-            Drop         = "BEGIN EXECUTE IMMEDIATE 'DROP TABLE {0}'; EXCEPTION WHEN OTHERS THEN NULL; END;"
+            Drop         = 'DROP TABLE IF EXISTS {0}'
         }
     )
 

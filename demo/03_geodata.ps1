@@ -218,9 +218,9 @@ foreach ($feature in $geoJSON.features) {
     }
 }
 
-# Failes with: ORA-13199: wk buffer merge failure
-# https://stackoverflow.com/questions/70066764/wk-buffer-error-when-running-get-wkt-oracle-spatial-function-on-sdo-geometry-ob
-Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT name, iso, SDO_UTIL.TO_WKTGEOMETRY(geometry) AS wkt FROM countries'
+# And here as well, we can convert the data back to WKT
+$oraExport = Invoke-OraQuery -Connection $geodata.OraConnection -Query 'SELECT name, iso, SDO_UTIL.TO_WKTGEOMETRY(geometry) AS wkt FROM countries'
+$oraExport | Format-Table
 
 
 
