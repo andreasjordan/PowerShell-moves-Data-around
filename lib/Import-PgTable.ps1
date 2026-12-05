@@ -56,42 +56,27 @@ function Import-PgTable {
         }
     }
 
-    Write-PSFMessage -Level Verbose -Message "Initializing insert"
-    Write-Progress -Id 1 -Activity "Initializing insert for $Table"
+    Write-PSFMessage -Level Verbose -Message "Initializing copy"
+    Write-Progress -Id 1 -Activity "Initializing copy for $Table"
     try {
-        $insertIntoSql1 = "INSERT INTO $Table ("
-        $insertIntoSql2 = " VALUES ("
-        foreach ($columnName in $targetSchemaTable.Rows.ColumnName) {
-            $insertIntoSql1 += "$columnName, "
-            $insertIntoSql2 += ":$columnName, "
+        # COPY is the bulk path of PostgreSQL and the counterpart of the SqlBulkCopy and
+        # OracleBulkCopy the two sibling functions use - see Write-PgTable. It takes one line of
+        # text per row, with the values in the order of the columns it names. So the column map is
+        # resolved here, once, into the names to read from the file in that same order.
+        $copyColumnNames = $targetSchemaTable.Rows.ColumnName
+        $sourceColumnNames = foreach ($columnName in $copyColumnNames) {
+            if ($columnName -in $ColumnMap.Keys) { $ColumnMap[$columnName] } else { $columnName }
         }
-        $insertIntoSql1 = $insertIntoSql1.TrimEnd(', ') + ')'
-        $insertIntoSql2 = $insertIntoSql2.TrimEnd(', ') + ')'
-        $insertIntoSql = $insertIntoSql1 + $insertIntoSql2
-
-        $command = $Connection.CreateCommand()
-        $command.CommandText = $insertIntoSql
-        $command.CommandTimeout = 0
-        foreach ($column in $targetSchemaTable.Rows) {
-            $parameter = $command.CreateParameter()
-            $parameter.ParameterName = $column.ColumnName
-            $parameter.NpgsqlDbType = $column.ProviderType
-            $parameter.SourceColumn = $column.ColumnName
-            $null = $command.Parameters.Add($parameter)
-        }
-
-        $dataAdapter = [Npgsql.NpgsqlDataAdapter]::new()
-        $dataAdapter.InsertCommand = $command
+        $copyCommand = "COPY $Table ($($copyColumnNames -join ', ')) FROM STDIN"
+        Write-PSFMessage -Level Verbose -Message "Starting copy with [$copyCommand]"
+        $writer = $Connection.BeginTextImport($copyCommand)
+        $writer.Timeout = 0
     } catch {
-        Stop-PSFFunction -Message "Initializing insert failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
+        Stop-PSFFunction -Message "Initializing copy failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
         return
     }
 
-    Write-PSFMessage -Level Verbose -Message "Creating data table"
-    $dataTable = [System.Data.DataTable]::new()
-    foreach ($column in $targetSchemaTable) { $null = $dataTable.Columns.Add($column.ColumnName, $column.DataType) }
-
-    Write-PSFMessage -Level Verbose -Message "Inserting rows"
+    Write-PSFMessage -Level Verbose -Message "Copying rows"
     Write-Progress -Id 1 -Activity "Inserting rows into $Table" -Status ("0 of {0:n0} bytes transfered, 0 rows created" -f $fileStream.Length)
     try {
         $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -113,13 +98,7 @@ function Import-PgTable {
                 $rowObject = $line | ConvertFrom-Json
             }
             if ($null -ne $rowObject) {
-                $newRow = $dataTable.NewRow()
-                foreach ($column in $targetSchemaTable) {
-                    if ($column.ColumnName -in $ColumnMap.Keys) {
-                        $sourceColumnName = $ColumnMap[$column.ColumnName]
-                    } else {
-                        $sourceColumnName = $column.ColumnName
-                    }
+                $values = foreach ($sourceColumnName in $sourceColumnNames) {
                     # The property access is case insensitive, and that is load bearing rather than
                     # incidental: $sourceColumnName comes from the target table, while the name in the
                     # file is whatever the XML attribute is called. Against PostgreSQL the two never
@@ -127,17 +106,23 @@ function Import-PgTable {
                     # and the file says "AboutMe". A case sensitive lookup would fill every column
                     # with NULL, report the right number of rows and return success.
                     $value = $rowObject.$sourceColumnName
-                    if ($null -ne $value) {
-                        $newRow[$column.ColumnName] = $value
+                    if ($null -eq $value) {
+                        '\N'
+                    } elseif ($value -is [datetime]) {
+                        # An XML attribute is always text, but a JSON line hands out typed values,
+                        # and "$value" renders a DateTime without its milliseconds
+                        $value.ToString('o')
+                    } else {
+                        # The backslash goes first, or the escapes written after it get escaped again
+                        "$value".Replace('\', '\\').Replace("`t", '\t').Replace("`n", '\n').Replace("`r", '\r')
                     }
                 }
-                $dataTable.Rows.Add($newRow)
+                # Not WriteLine: on Windows that ends the line with CRLF and leaves a carriage
+                # return on the last value of every row
+                $writer.Write(($values -join "`t") + "`n")
                 $rowCount += 1
 
                 if ($rowCount % $BatchSize -eq 0) {
-                    $null = $dataAdapter.Update($dataTable)
-                    $dataTable.Clear()
-
                     $progressParam = @{
                         Id               = 1
                         Activity         = 'Inserting rows into {0}' -f $Table
@@ -150,11 +135,15 @@ function Import-PgTable {
                 }
             }
         }
-        $null = $dataAdapter.Update($dataTable)
+        # Disposing the writer is what completes the copy, and what surfaces a server side error
+        $writer.Dispose()
         $stopwatch.Stop()
         Write-PSFMessage -Level Verbose -Message "Finished import in $($stopwatch.ElapsedMilliseconds) Milliseconds"
     } catch {
-        Stop-PSFFunction -Message "Inserting rows failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
+        # A copy that is neither completed nor cancelled leaves the connection in COPY mode, and
+        # every later command on it fails with something that says nothing about this one
+        try { $writer.Cancel() } catch { Write-PSFMessage -Level Verbose -Message "Cancelling the copy failed: $($_.Exception.Message)" }
+        Stop-PSFFunction -Message "Copying rows failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
         return
     } finally {
         if ($null -ne $streamReader) { $streamReader.Dispose() }
