@@ -23,6 +23,7 @@ function Remove-KfkTopic {
     $configuration = [System.Collections.Generic.Dictionary[string, string]]::new()
     $configuration['bootstrap.servers'] = $Instance
 
+    $adminClient = $null
     try {
         $adminClient = [Confluent.Kafka.AdminClientBuilder]::new($configuration).Build()
 

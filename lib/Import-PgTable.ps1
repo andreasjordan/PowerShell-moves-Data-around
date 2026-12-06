@@ -14,6 +14,8 @@ function Import-PgTable {
     Write-PSFMessage -Level Verbose -Message "Importing data from $Path into $Table"
 
     Write-PSFMessage -Level Verbose -Message "Opening file"
+    $fileStream = $null
+    $streamReader = $null
     try {
         $filePath = Resolve-Path -Path $Path
         $fileStream = [IO.FileStream]::new($filePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read)
@@ -27,6 +29,8 @@ function Import-PgTable {
 
     Write-PSFMessage -Level Verbose -Message "Getting target schema table"
     Write-Progress -Id 1 -Activity "Getting target schema table for $Table"
+    $command = $null
+    $reader = $null
     try {
         $command = $Connection.CreateCommand()
         $command.CommandText = "SELECT * FROM $Table"

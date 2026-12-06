@@ -37,6 +37,7 @@ function Export-OraTable {
         Status           = '0 of {0:n0} rows exported' -f $numRows
     }
     Write-Progress @progressParam
+    $reader = $null
     try {
         $command = $Connection.CreateCommand()
         $command.CommandText = "SELECT * FROM $Table"

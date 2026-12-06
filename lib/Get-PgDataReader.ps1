@@ -35,6 +35,7 @@ function Get-PgDataReader {
         $Query = "SELECT * FROM $Table"
     }
 
+    $command = $null
     try {
         Write-PSFMessage -Level Verbose -Message "Getting data reader for [$Query]"
         $command = $Connection.CreateCommand()

@@ -16,6 +16,8 @@ function Write-PgTable {
 
     Write-PSFMessage -Level Verbose -Message "Getting target schema table"
     Write-Progress -Id 1 -Activity "Getting target schema table for $Table"
+    $command = $null
+    $reader = $null
     try {
         $command = $Connection.CreateCommand()
         $command.CommandText = "SELECT * FROM $Table"

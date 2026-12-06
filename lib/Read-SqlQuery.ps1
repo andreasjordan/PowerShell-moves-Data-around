@@ -35,6 +35,7 @@ function Read-SqlQuery {
     }
 
     Write-PSFMessage -Level Verbose -Message "Creating data reader"
+    $reader = $null
     try {
         $reader = $command.ExecuteReader()
         $columns = $reader.GetSchemaTable().Rows

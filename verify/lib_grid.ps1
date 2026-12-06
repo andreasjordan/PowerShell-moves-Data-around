@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Seven traps this script exists to keep caught:
+# Eight traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -51,6 +51,12 @@
 #   CRLF of WriteLine would leave a carriage return on the last value of every row. PostgreSQL takes
 #   CRLF as well; what it refuses is a copy whose rows end both ways. The block of PostgreSQL on how
 #   a row of a COPY ends asks the server both.
+# - A function reads a variable it has not assigned yet from the scope that called it. Read-*Query,
+#   Import-*Table and Get-PgDataReader disposed $reader, $fileStream, $streamReader or $command in a
+#   catch or finally block after a try block that can fail before it assigns them - and so disposed
+#   the caller's object of that name, with nothing in the error to say so. Every such variable in
+#   lib/ is now assigned $null in front of its try block, and the block about the caller's
+#   variables shows what each of those three did before.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
 # last block of Oracle.
@@ -404,6 +410,64 @@ try {
 
                 # So that a reader this function left open is not there for the next block to meet
                 $reader.Dispose()
+            }
+
+            ##########################################################################
+            # A variable of the caller's with the same name
+            ##########################################################################
+
+            # A function that has not assigned a variable yet reads it from the scope that called
+            # it. So a catch or finally block that disposes $reader, after a try block that failed
+            # before assigning it, disposes the caller's $reader - and the error the function
+            # raises says nothing about that. Each case below holds an open object in every name
+            # such a block uses, makes the try block fail before it assigns them, and then asks the
+            # caller's objects whether they are still open. They come from Oracle and from a file
+            # of their own, so they are not what the function works on, and the step is part of the
+            # fact again.
+            # These are the cases that failed before lib/ assigned every such variable $null in
+            # front of its try block. A finally block after a catch block that ends in a return or
+            # a throw never reached the caller's variable, so Export-*Table, and Import-*Table and
+            # Write-*Table when the target is not there, passed either way and are not here.
+            $callerPath = Join-Path -Path $folder -ChildPath 'caller.txt'
+            [System.IO.File]::WriteAllText($callerPath, 'held open by the caller')
+            $failures = @(
+                @{ Function = $provider.Read ; When = 'its query fails' ; Step = 'Query failed' ; Arguments = @{ Connection = $connection ; Query = 'SELECT * FROM Verify_LibGrid_Missing' } }
+                @{ Function = $provider.Import ; When = 'the file is not there' ; Step = 'Opening file failed' ; Arguments = @{ Connection = $connection ; Path = (Join-Path -Path $folder -ChildPath 'missing.xml') ; Table = $back } }
+            )
+            if ($label -eq 'PostgreSQL') {
+                # Npgsql alone refuses to create a command on a connection that is disposed, and
+                # that is the only way to make Get-*DataReader fail before it has assigned $command
+                $disposed = Connect-PgInstance -Instance $stackexchange.PgInstance -Credential $stackexchange.PgCredential -Database $stackexchange.PgDatabase
+                $disposed.Dispose()
+                $failures += @{ Function = 'Get-PgDataReader' ; When = 'its connection is disposed' ; Step = 'Getting data reader failed' ; Arguments = @{ Connection = $disposed ; Table = $table } }
+            }
+            foreach ($failure in $failures) {
+                $reader = Get-OraDataReader -Connection $stackexchange.OraConnection -Query $fromOracle
+                $command = $stackexchange.OraConnection.CreateCommand()
+                $command.CommandText = 'SELECT 1 FROM dual'
+                $fileStream = [System.IO.File]::OpenRead($callerPath)
+                $streamReader = [System.IO.StreamReader]::new($callerPath)
+                $arguments = $failure.Arguments
+                $raised = 'nothing thrown'
+                try {
+                    & $failure.Function @arguments
+                } catch {
+                    $raised = ("$_" -split "`n")[0]
+                }
+                $closed = @(
+                    if ($reader.IsClosed) { '$reader' }
+                    try { $null = $command.ExecuteScalar() } catch { '$command' }
+                    if (-not $fileStream.CanRead) { '$fileStream' }
+                    # Not BaseStream -eq $null: on .NET a disposed StreamReader keeps its stream
+                    if (-not $streamReader.BaseStream.CanRead) { '$streamReader' }
+                )
+                Test-Fact -Name "$label $($failure.Function): the caller's objects of the same names stay open when $($failure.When)" `
+                    -Ok ($raised -like "$($failure.Step)*" -and -not $closed) -Detail "closed: $(if ($closed) { $closed -join ', ' } else { 'none' }), after: $raised"
+
+                $reader.Dispose()
+                $command.Dispose()
+                $fileStream.Dispose()
+                $streamReader.Dispose()
             }
 
             ##########################################################################

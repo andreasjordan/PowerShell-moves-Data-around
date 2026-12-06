@@ -17,6 +17,7 @@ function Connect-KfkProducer {
     $configuration = [System.Collections.Generic.Dictionary[string, string]]::new()
     $configuration['bootstrap.servers'] = $Instance
 
+    $producer = $null
     try {
         $builder = [Confluent.Kafka.ProducerBuilder[string, string]]::new($configuration)
         $producer = $builder.Build()

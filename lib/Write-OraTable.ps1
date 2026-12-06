@@ -16,6 +16,8 @@ function Write-OraTable {
 
     Write-PSFMessage -Level Verbose -Message "Getting target schema table"
     Write-Progress -Id 1 -Activity "Getting target schema table for $Table"
+    $command = $null
+    $reader = $null
     try {
         $command = $Connection.CreateCommand()
         $command.CommandText = "SELECT * FROM $Table"
@@ -113,6 +115,7 @@ function Write-OraTable {
 
     Write-PSFMessage -Level Verbose -Message "Initializing bulk copy"
     Write-Progress -Id 1 -Activity "Initializing bulk copy for $Table"
+    $bulkCopy = $null
     try {
         $script:completed = 0
         $bulkCopyOptions = 0

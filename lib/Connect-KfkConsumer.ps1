@@ -24,6 +24,7 @@ function Connect-KfkConsumer {
     $configuration['group.id'] = $GroupId
     $configuration['auto.offset.reset'] = if ($FromBeginning) { 'earliest' } else { 'latest' }
 
+    $consumer = $null
     try {
         $builder = [Confluent.Kafka.ConsumerBuilder[string, string]]::new($configuration)
         $consumer = $builder.Build()
