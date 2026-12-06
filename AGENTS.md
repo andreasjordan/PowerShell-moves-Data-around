@@ -230,14 +230,23 @@ check the Windows side. The setup does not install modules on the host at all.
 as the code that needs it. Then tell the owner to re-run `01_setup.ps1`: it installs the module inside
 WSL2 and, on Windows, `00_check_host.ps1` names it as missing with the `Install-Module` line that
 installs it. `README.md` prints the command rather than a list, so **do not reintroduce a second copy of
-the module names anywhere**.
+the module names anywhere**. The one exception is `VERSIONS.md`, which names every module with the
+version that was tested: it is a dated snapshot that nothing installs from, and a module missing there
+is found at its next refresh.
 
 The ADO.NET drivers are not in that list: `Import-OraLibrary`, `Import-PgLibrary` and
 `Import-KfkLibrary` download `Oracle.ManagedDataAccess.dll`, `Npgsql.dll` and `Confluent.Kafka.dll`
-plus its native `librdkafka` from nuget.org into `lib/`. `03_pwsh_setup.ps1` calls all three, on both
-sides, **before `04_docker_compose.sh` starts anything** — the photoservice container mounts `lib/`
-read only, so it can load a driver but never download one. Those `*.dll` and `*.so` files are
-gitignored — **never commit a DLL**.
+plus its native `librdkafka` from nuget.org into `lib/`, **each in the version the function names**.
+Unpinned, every fresh setup has been left without the PostgreSQL driver since 2026-11-10, when
+Microsoft.Extensions.Logging.Abstractions 11 dropped the `lib\net9.0` folder `Import-PgLibrary` takes
+it from, and Npgsql 11 dropped `lib\net8.0` ten days later. The setup printed a warning and went on,
+and every machine that already had the DLLs worked on, because a driver is downloaded only when it is
+missing. So moving to a new version means changing it in the function and deleting the old file from
+`lib/`; `VERSIONS.md` says what to check before.
+
+`03_pwsh_setup.ps1` calls all three, on both sides, **before `04_docker_compose.sh` starts anything** —
+the photoservice container mounts `lib/` read only, so it can load a driver but never download one.
+Those `*.dll` and `*.so` files are gitignored — **never commit a DLL**.
 
 ## The sample data on disk
 
@@ -278,6 +287,7 @@ out in `05` on purpose.
 | `verify/` | The known-good numbers as runnable scripts, one per scenario, plus the unnumbered `lib_grid.ps1` for the `lib/` functions no scenario reaches, `Invoke-Verify.ps1` and `Verify-Common.ps1`. Needs the containers up. **Not a test suite** — see `verify/README.md`. |
 | `measure/` | `copy_text_or_binary.ps1`, the PowerShell half of the sibling's `COPY-TEXT-OR-BINARY.md`: text `COPY` as shipped against binary `COPY`, five rounds each. It holds a binary version of the loop of `Write-PgTable` that is deliberately **not** in `lib/` — the decision was text, so do not move it there. **Not a verify script**: it prints times and asserts nothing, and `Invoke-Verify.ps1` does not run it. Needs the containers up, about four minutes. When it changes, the numbers on that page are the ones to check. |
 | `ODP-NET-DEFECT.md` | The record of the driver defect behind the Oracle lines in `lib/` that look redundant: a data reader that ODP.NET disposes from the garbage collector damages a CLOB being read, and the driver leaves such readers behind itself. Written for somebody who knows ODP.NET and not this repository, with a script in it that reproduces everything and uses no `lib/` function. **When the driver in `lib/` changes, run that script again** and bring the table and the versions on the page up to date; it was last run with 23.26.300 and 23.26.401. |
+| `VERSIONS.md` | Every version in the lab — where it is decided, which one was tested, what is newer upstream and what was decided about it — as a dated snapshot to plan the next upgrade by. Its infrastructure section is the same text in the sibling's, so refresh both in one session. **When a version changes in `modules.txt`, `docker/docker-compose.yaml`, a setup script or an `Import-*Library` function, change it there in the same commit.** |
 | `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
 
 ## The lib/ naming grid
@@ -296,7 +306,7 @@ verb families are:
 | `Import-*Table` / `Export-*Table` | File to table and table to file. |
 | `Get-*TableInformation` | Row count and size per table. |
 | `Remove-MdbCollection`, `Remove-KfkTopic` | Drop a collection or a topic. |
-| `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download and load the driver DLLs from nuget.org. |
+| `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download the driver DLLs from nuget.org, in the version each function names, and load them. |
 | `Get-MioFile`, `Get-MioFileList`, `Set-MioFile`, `Remove-MioFile` | Object storage operations. |
 
 **Sibling rule:** the `Sql`, `Ora` and `Pg` implementations of a verb family are near-identical by

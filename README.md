@@ -186,7 +186,7 @@ nothing on the topic but `Added customer`.
 
 The repository is designed for and tested on a Windows 11 system with 32 GB of RAM. WSL2 is configured with Docker to run the databases inside containers.
 
-These containers are used: SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application. The exact image versions are pinned in `docker/docker-compose.yaml`.
+These containers are used: SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application. The exact image versions are pinned in `docker/docker-compose.yaml`, and `VERSIONS.md` lists every version in the lab, what is newer and what was decided about it.
 
 Two of the containers have a web interface:
 

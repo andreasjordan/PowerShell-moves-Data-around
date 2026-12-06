@@ -11,7 +11,8 @@ foreach ($file in (Get-ChildItem -Path ../lib/*-*.ps1)) { . $file.FullName }
 `Import-Module PSFramework` has to come first — every function logs through `Write-PSFMessage` and
 reports errors through `Stop-PSFFunction`. The Oracle, PostgreSQL and Kafka functions additionally need
 `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary`, which download the drivers from
-nuget.org into this directory. `03_pwsh_setup.ps1` calls all three during setup, on Windows and inside
+nuget.org into this directory, each in the version the function names — `VERSIONS.md` says which
+newer ones there are. `03_pwsh_setup.ps1` calls all three during setup, on Windows and inside
 WSL2, so a fresh clone has them before any container starts. Those `*.dll` and `*.so` files are
 gitignored.
 
@@ -254,7 +255,7 @@ acknowledgement, because the caller's next message would otherwise simply recrea
 | `Get-MioFile` | Download an object. |
 | `Set-MioFile` | Upload an object. |
 | `Remove-MioFile` | Delete an object. |
-| `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download the driver from nuget.org into `lib/` and load it. |
+| `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download the driver from nuget.org into `lib/`, in the version the function names, and load it. |
 
 `Import-KfkLibrary` is the odd one of the three, because Kafka is the first driver here that is not
 pure .NET. It fetches **two** packages — `Confluent.Kafka` for the managed wrapper and

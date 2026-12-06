@@ -1,0 +1,121 @@
+# Versions
+
+Everything in this lab that has a version number: where that version is decided, which one was
+tested, what is newer upstream, and what was decided about the difference. It is the plan for the
+next upgrade, refreshed by hand now and then — **a dated snapshot, not an install list.** What
+installs stays where it is: `modules.txt`, `docker/docker-compose.yaml`, the setup scripts and the
+`Import-*Library` functions. When one of those changes a version, this page changes in the same commit.
+
+**Last refreshed: 2026-12-06**, on the owner's machine, Windows 11 with WSL2. On that day `verify/`
+passed in both repositories, run from Windows against the lab. It does not run inside WSL2, so for
+that side *Tested* means installed; the setup's `06_test_connections` checks it at its next run.
+
+## How to read it
+
+- **Set in** is where the version is decided. **Pinned** means a file names the exact version.
+  Everything else floats, and the entry says how: **with apt** moves on every run of the setup,
+  **first install** takes the newest on the day it is installed and then stays, **yours** is whatever
+  the machine has. A fresh clone gets a floating version that nobody has tested.
+- **Tested** is what was installed on the day above, with the side named where the sides differ.
+- **Newest in line** keeps the major version — a patch or a CU, usually cheap. **Newest** is the newest
+  release there is, which is what an upgrade weekend is for.
+- **Decision** is *stays* with the reason, *update*, or *open* while nobody has decided. Where a
+  floating version will move by itself, it says when.
+
+## Infrastructure — the same in both repositories
+
+This section is the same text in the sibling's `VERSIONS.md`. The two stacks run the same images on
+one WSL2 and are compared side by side, so refresh it in a session that has both repositories open.
+
+| What | Set in | Tested | Newest in line | Newest | Decision |
+| --- | --- | --- | --- | --- | --- |
+| WSL | yours | 2.7.3.0, kernel 6.6.114.1 | 2.7.14 | 3.0.5 | open |
+| Ubuntu in WSL2 | yours; `00_check_host.ps1` suggests 24.04 | 24.04.4 LTS | 24.04.5 | 26.04.1 LTS | open |
+| Docker Engine | with apt, `02_wsl2_setup.sh` | 29.7.2 | 29.10.1 | 29.10.1 | moves with the next setup run |
+| Docker Compose | with apt, `02_wsl2_setup.sh` | 5.4.0 | 5.8.1 | 5.8.1 | moves with the next setup run |
+| 7-Zip in WSL2 | with apt, `02_wsl2_setup.sh` | 23.01 | 23.01 | 26.06 | follows Ubuntu, which ships 23.01 |
+| SQL Server | pinned, `2025-CU5-ubuntu-24.04` | 17.0.4045.5, CU5 | 17.0.5065.9, CU11 | the same | open |
+| Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
+| PostgreSQL with PostGIS | pinned to the major, `postgis/postgis:18-3.6`; the patch moves when the image is pulled again | PostgreSQL 18.4, PostGIS 3.6.4 | PostgreSQL 18.7; PostGIS 3.7 as `18-3.7` | PostgreSQL 19.0, as `19-3.7` | open |
+| pgAdmin | pinned, `9.15.0` | 9.15.0 | 9.19.0 | 9.19.0 | open |
+| MongoDB | pinned, `7.0.34` | 7.0.34 | 7.0.48 | 9.0.8 | open; 7.0 is supported until 2027-08-31 |
+| Redpanda | pinned, `v26.2.1` | 26.2.1 | 26.2.8 | 26.3.1 | open |
+| Redpanda Console | pinned, `v3.9.0` | 3.9.0 | 3.15.0 | 3.15.0 | open |
+
+### Before changing the infrastructure
+
+- **Change an image in both compose files at once.** Both stacks publish the same ports and create the
+  same databases, and the move to Oracle 26ai went into both repositories on the same day.
+- **A new major version of a database gets a fresh volume.** A data directory belongs to the release
+  that created it: PostgreSQL refuses to start on the files of an earlier major, and Oracle's volume
+  holds the software of its release as well — which is why it is called `oracle26ai`, and why the next
+  Oracle image gets a new volume name too. Rebuilding the lab takes about two minutes, but
+  `docker compose down -v` takes unsaved state with it, so ask first.
+- **A new Ubuntu release is a new distribution.** `02_wsl2_setup.sh` reads `lsb_release` to find the
+  Microsoft package repository; run the whole setup.
+- **Oracle:** `verify/03_geodata` asserts that all 258 geometries come back as WKT, which is the number
+  that failed on Express Edition 21c. `DIFFERENCES.md` in the Python repository has the length limits
+  of a bind parameter measured on 26ai, and those are the numbers to measure again.
+- Then run `verify/` in both repositories.
+
+## PowerShell side — this repository
+
+| What | Set in | Tested | Newest in line | Newest | Decision |
+| --- | --- | --- | --- | --- | --- |
+| PowerShell on Windows | yours; `00_check_host.ps1` asks for 7.5 or later | 7.7.0 on .NET 11.0.0 | 7.7.0 | 7.7.0 | open: the floor of 7.5 is out of support since 2026-11-10 |
+| PowerShell in WSL2 | with apt, `02_wsl2_setup.sh` | 7.6.5 on .NET 10.0.11 | 7.6.10 | 7.7.0 | the next setup run takes 7.7.0, which the same apt repository has |
+| PowerShell in the photoservice container | pinned, `mcr.microsoft.com/powershell:preview-7.6-ubuntu-24.04` | 7.6.0-preview.3 on .NET 9.0.2 | — | nothing newer on MCR | open; .NET 9 is out of support since 2026-11-10 |
+| `System.Data.SqlClient` | comes with PowerShell | 4.9.1 | — | — | stays: the legacy client is deliberate, see `AGENTS.md` |
+| PSFramework | `modules.txt`; first install in WSL2, yours on Windows | 1.14.457 | 1.15.479 | 1.15.479 | open |
+| ImportExcel | `modules.txt`; first install in WSL2, yours on Windows | 7.8.10 | 7.8.10 | 7.8.10 | stays: the newest |
+| Mdbc | `modules.txt`; first install in WSL2, yours on Windows | 7.1.0 in WSL2, 7.0.0 on Windows | 7.1.0 | 7.1.0 | open |
+| Microsoft.PowerShell.ConsoleGuiTools | `modules.txt`; first install in WSL2, yours on Windows | 0.7.7 | 0.7.7 | 0.7.7 | stays: the newest |
+| Oracle.ManagedDataAccess.Core | pinned, `lib/Import-OraLibrary.ps1` | 23.26.401 | 23.26.401 | 23.26.401 | stays: the newest |
+| Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 10.0.3 | 10.0.4 | 11.0.0 | open; 11 needs .NET 10, see below |
+| Microsoft.Extensions.Logging.Abstractions | pinned, `lib/Import-PgLibrary.ps1` | 10.0.11 | 10.0.15 | 11.0.0 | follows Npgsql |
+| Confluent.Kafka with librdkafka.redist | pinned, `lib/Import-KfkLibrary.ps1` | 2.15.0 | 2.15.1 | 2.16.0 | open |
+| 7-Zip on Windows | yours; `05_sample_data_setup.ps1` needs it only to unpack a download | 26.06 | 26.06 | 26.06 | stays: the newest |
+| PSScriptAnalyzer | yours; the static check in `AGENTS.md`, not installed by the setup | 1.24.0 | 1.25.0 | 1.25.0 | open |
+
+The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 like WSL2 does.
+
+### Before changing the PowerShell side
+
+- **PowerShell and .NET:** on .NET 11 a `Double` converts to a different `Decimal` than it did before,
+  which is what one line in `Write-SqlTable` and `Import-SqlTable` is for — see `lib/README.md`.
+  `verify/lib_grid.ps1` checks it under de-DE; run it under every PowerShell that runs the demos.
+  Raising the floor of 7.5 means `00_check_host.ps1`, the second line of every demo and `README.md`.
+- **The photoservice container:** MCR has no tag for a released 7.6 or 7.7. Its newest PowerShell
+  images are 7.5.0, built on 2025-01-30, and 7.6.0-preview.3, built on 2025-02-28 — so a newer
+  PowerShell needs another way into the container. It loads the modules of WSL2 and the drivers in `lib/`, so whatever it runs has to load
+  both. A driver that needs .NET 10 has to wait for this container.
+- **A pinned driver is downloaded only when its file is missing.** To move a machine to a new version,
+  change it in the `Import-*Library` function and delete the old file from `lib/`: the managed DLL, and
+  for Kafka `librdkafka.dll` and `librdkafka.so` as well.
+- **ODP.NET:** run the script in `ODP-NET-DEFECT.md` again and bring that page up to date.
+  `verify/lib_grid.ps1` checks the CLOB reads and the round trips that `InitialLOBFetchSize` saves.
+- **Npgsql:** 11 has nothing but `lib\net10.0`, so `LibPath` changes with it, and everything that loads
+  `lib/` has to run on .NET 10: PowerShell 7.6 or later instead of the floor of 7.5, and the
+  photoservice container. `Get-LocalTimestamp` in `docker/photoservice-app.ps1` exists because of how
+  Npgsql converts a local `DateTime`, and the text `COPY` notes in `lib/README.md` are about this
+  driver; the numbers on the sibling's `COPY-TEXT-OR-BINARY.md` come from `measure/`.
+- **Confluent.Kafka:** both packages move together. The Linux build has to be `centos8-librdkafka.so`
+  still; `lib/README.md` says why.
+- Then run `verify/` in full.
+
+## How to refresh it
+
+In one session with both repositories open and the lab running, because the server versions are read
+from the containers.
+
+1. **Tested.** On Windows: `$PSVersionTable`, `Get-Module -ListAvailable` for the modules, and the
+   `ProductVersion` of the files in `lib/`. Inside WSL2: `dpkg-query -W` for what apt installed,
+   `pwsh` with its modules, `docker version`. From the containers: `SERVERPROPERTY('ProductVersion')`,
+   `v$version`, `version()` with `postgis_lib_version()`, `db.version()`, `rpk version`, and
+   `$PSVersionTable` in the photoservice container. `docker image inspect` names the version of most
+   images without starting them.
+2. **Newest.** endoflife.date for the release lines and their support dates; the registries for the
+   image tags — Docker Hub, `mcr.microsoft.com/v2/<repository>/tags/list`, container-registry.oracle.com;
+   nuget.org and the PowerShell Gallery for the libraries.
+3. Run `verify/` in both repositories, so that *Tested* is true, and change the date at the top.
+4. Leave a decision that is not *open* alone, unless its reason has changed.
