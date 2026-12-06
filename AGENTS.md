@@ -248,7 +248,10 @@ it from, and Npgsql 11 dropped `lib\net8.0` ten days later. The setup printed a 
 and every machine that already had the DLLs worked on, because a driver is downloaded only when it is
 missing. `03_pwsh_setup.ps1` calls the three with `-EnableException` since, so a failed download
 stops the setup. So moving to a new version means changing it in the function and deleting the old file from
-`lib/`; `VERSIONS.md` says what to check before.
+`lib/`; `VERSIONS.md` says what to check before. **A pin therefore reaches a fresh clone only**, and a
+machine that has the file keeps its version. That is decided, not an oversight: do not make
+`Import-*Library` replace a file of another version. `VERSIONS.md` says why, and how to see what a
+machine has.
 
 `03_pwsh_setup.ps1` calls all three, on both sides, **before `04_docker_compose.sh` starts anything** —
 the photoservice container mounts `lib/` read only, so it can load a driver but never download one.

@@ -89,9 +89,18 @@ The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 lik
   images are 7.5.0, built on 2025-01-30, and 7.6.0-preview.3, built on 2025-02-28 — so a newer
   PowerShell needs another way into the container. It loads the modules of WSL2 and the drivers in `lib/`, so whatever it runs has to load
   both. A driver that needs .NET 10 has to wait for this container.
-- **A pinned driver is downloaded only when its file is missing.** To move a machine to a new version,
-  change it in the `Import-*Library` function and delete the old file from `lib/`: the managed DLL, and
-  for Kafka `librdkafka.dll` and `librdkafka.so` as well.
+- **A pin reaches a fresh clone, not a machine that has the file.** A pinned driver is downloaded
+  only when its file is missing, so a machine that was set up before a pin changed keeps the version
+  it has, and nothing says so. That is decided (2026-12-06), not overlooked: replacing a file of
+  another version would need a version parser per package, would fail on a DLL that is already loaded
+  on Windows - it can be neither deleted nor overwritten then - and could not be done at all by the
+  photoservice container, which mounts `lib/` read only. To see what a machine has, ask the file:
+  `(Get-Item lib/Npgsql.dll).VersionInfo.ProductVersion`. For ODP.NET the release is the fourth field
+  of it, `23.1.0.0:20261111:ODPC:23.26.401:…`, because its `FileVersion`, 23.1.0.0, is not the
+  release. The native `librdkafka.dll` and `librdkafka.so` carry no version at all. On the owner's
+  machine on 2026-12-06, all four managed DLLs carried the pinned version.
+- **To move a machine to a new version**, change it in the `Import-*Library` function and delete the
+  old file from `lib/`: the managed DLL, and for Kafka `librdkafka.dll` and `librdkafka.so` as well.
 - **ODP.NET:** run the script in `ODP-NET-DEFECT.md` again and bring that page up to date.
   `verify/lib_grid.ps1` checks the CLOB reads and the round trips that `InitialLOBFetchSize` saves.
 - **Npgsql:** 11 has nothing but `lib\net10.0`, so `LibPath` changes with it, and everything that loads
