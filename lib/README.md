@@ -38,6 +38,17 @@ Every function takes `-EnableException`. Callers normally switch it on once for 
 $PSDefaultParameterValues = @{ "*-Sql*:EnableException" = $true }
 ```
 
+**A variable that a `catch` or `finally` block disposes is assigned `$null` in front of its `try`.**
+A function that has not assigned a variable yet reads it from the scope that called it. So when the
+`try` failed before `$reader = …`, the `finally` found the caller's `$reader` and disposed that one,
+and the error said nothing about it. `Read-*Query` did that whenever its query failed,
+`Import-*Table` to `$fileStream` and `$streamReader` when the file was not there, and
+`Get-PgDataReader` to `$command` on a disposed connection. The line looks as if it could go, and it
+cannot. Where the `catch` block ends in a `return` or a `throw`, the `finally` after it saw `$null`
+instead, on PowerShell 7.7 and on 5.1 - why is not established, and the rule does not depend on it:
+every such variable gets the line. `verify/lib_grid.ps1` holds open objects under those names and
+asks them afterwards.
+
 ## The function grid
 
 Prefixes: **Sql** = SQL Server · **Ora** = Oracle · **Pg** = PostgreSQL · **Mdb** = MongoDB ·
@@ -206,6 +217,13 @@ the code of both formats in both languages:
 one `<row … />` per line, and one JSON object per line, which is what `Export-*Table` writes. So a
 table that was exported can be imported again. An XML attribute is always text; a JSON line hands out
 typed values, and the two points above about a typed `DataTable` are about exactly that difference.
+
+**An `Import-*Table` closes its file on every way out**, also when it gives up before the first row:
+the target is not there, it cannot be truncated, the bulk copy or the `COPY` cannot be set up. Each
+of those is an early `return` with `$streamReader.Dispose()` and `$fileStream.Dispose()` in front of
+it, the way a `Write-*Table` disposes the reader it was handed, so a new early `return` needs those
+lines too. Until 2026-12-06 there were none, and on Windows the file could not be deleted or written
+to until the garbage collector had closed it.
 
 **Nothing in `demo/` calls `Read-*Query`, `Export-*Table` or `Get-*TableInformation`**, and nothing
 does in the sibling either. They are here so that the two libraries can be shown side by side without

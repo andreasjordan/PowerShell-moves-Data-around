@@ -400,6 +400,13 @@ function Verb-PrefixNoun {
 - The message names the step. A placeholder is the message for the failure mode that is hardest to
   debug.
 - `finally` blocks dispose commands, readers and streams.
+- **A variable that a `catch` or `finally` block disposes is assigned `$null` in front of its `try`.**
+  A function reads a variable it has not assigned yet from the scope that called it, so without the
+  line a `try` that fails early hands that block the caller's `$reader`, and it disposes that one. It
+  looks redundant and is not; `lib/README.md` has what each function did without it.
+- **An early `return` disposes what the function opened or was handed before it** — a `Write-*Table`
+  its `-DataReader`, an `Import-*Table` its file. `verify/lib_grid.ps1` makes each of them give up at
+  every step it can provoke and asks afterwards.
 - Logging is `Write-PSFMessage -Level Verbose` inside `lib/` and `-Level Host` in the setup and init
   scripts. **No `Write-Host` or `Write-Verbose` in `lib/`.** Demo scripts may use `Write-Host`.
 - Long-running bulk operations report with `Write-Progress -Id 1`.
@@ -551,7 +558,7 @@ than starting again in a scratchpad:
 .\verify\Invoke-Verify.ps1 -Only lib    # the lib/ functions no scenario reaches, half a minute
 ```
 
-106 checks over the six scenarios, and 110 more in `lib_grid.ps1`, which is deliberately unnumbered
+106 checks over the six scenarios, and 125 more in `lib_grid.ps1`, which is deliberately unnumbered
 because it is not a scenario. `verify/README.md` says what each script covers, what it changes, and
 why the transfer timings are printed rather than asserted. It is **not** a test suite: no Pester, no CI, no
 fixtures, and `01_setup.ps1` does not call it. A throwaway check takes its bugs with it, which is the
