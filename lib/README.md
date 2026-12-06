@@ -159,7 +159,7 @@ converts whatever it is handed into the type of the column:
   An XML attribute is always text, and so is every property `Import-Csv` hands out.
 - **`Write-SqlTable` and `Import-SqlTable` hand a `Double` to a `DECIMAL` column as its text.** A
   `Double` is not the number it prints as: on PowerShell 7.7, which runs on .NET 11, `25.9` becomes
-  the `Decimal` `25.899999999999998578`, and `SqlBulkCopy` cuts that off at the scale of the target
+  the `Decimal` `25.899999999999998578914528480`, and `SqlBulkCopy` cuts that off at the scale of the
   column instead of rounding. `25.90` lands as `25.89`. Every JSON number is a `Double`, so this is
   what demo 06 replays its prices through. **Do not replace the text by a cast**: on the same
   runtime `[decimal]'12.34'` is `12.339999999999999857891452848` as well, while the `DataTable`

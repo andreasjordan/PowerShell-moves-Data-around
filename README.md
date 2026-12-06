@@ -34,7 +34,7 @@ meant to be shown next to each other, and they are meant to live in the same WSL
 
 Some functionality can be used (and some can be changed to work) with Windows PowerShell 5.1, but most of the code is targeted at PowerShell 7, and is developed and run against the current 7.x release.
 
-`01_setup.ps1` itself needs PowerShell 7, because it downloads and loads the database drivers to check that they work on this side.
+`01_setup.ps1` itself needs PowerShell 7.5 or later, the version the demos ask for, because it downloads and loads the database drivers to check that they work on this side.
 
 The code is both tested on Windows 11 and an Ubuntu WSL2.
 
