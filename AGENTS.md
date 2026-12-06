@@ -356,6 +356,12 @@ minimal variant: **if you want the minimal code, go there; if you want most feat
   `PostgreSQL` and `PostGIS`, which until Q02 there is done have `--restart always` and come back with
   every WSL2 boot. **An agent that finds them running stops and asks.**
 
+**The Python sibling stays out of this arrangement, deliberately** (decided 2026-12-06). Its `AGENTS.md`
+does not mention PowerShell for DBAs, although its lab collides with that one in the same way. The
+arrangement is between the two PowerShell repositories — the `AGENTS.md` of PowerShell for DBAs calls
+the Python repository not its concern — and a fix that comes from there and applies to `lib/` reaches
+Python through the sibling rule above. Do not add it there.
+
 ## Function contract
 
 ```powershell
