@@ -7,9 +7,12 @@ function Import-OraLibrary {
 
     Write-PSFMessage -Level Verbose -Message "Importing library from path: $($Path -join ', ')"
 
+    # The version is pinned, so that a fresh clone gets the driver verify/ passed with rather than
+    # whatever nuget.org has that day. VERSIONS.md says which newer one there is.
     $library = @(
         @{
             Package = 'Oracle.ManagedDataAccess.Core'
+            Version = '23.26.401'
             LibPath = 'lib\netstandard2.1\Oracle.ManagedDataAccess.dll'
         }
     )
@@ -29,7 +32,7 @@ function Import-OraLibrary {
                     Write-PSFMessage -Level Verbose -Message "Nuget package '$($lib.Package)' has to be downloaded"
                     $tmpFile = (New-TemporaryFile).FullName
                     $tmpFolder = $tmpFile -replace '.{4}$'
-                    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/$($lib.Package)" -OutFile $tmpFile -UseBasicParsing
+                    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/$($lib.Package)/$($lib.Version)" -OutFile $tmpFile -UseBasicParsing
                     Expand-Archive -Path $tmpFile -DestinationPath $tmpFolder
                     Move-Item -Path "$tmpFolder\$($lib.LibPath)" -Destination $libPath
                     Remove-Item -Path $tmpFile

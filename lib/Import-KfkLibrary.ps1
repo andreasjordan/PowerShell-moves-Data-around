@@ -26,6 +26,11 @@ function Import-KfkLibrary {
     # centos8 build has everything linked in and needs nothing but glibc - which is why no apt
     # package has to be installed in WSL2 or in the photoservice container. It is copied to the
     # name the runtime looks for.
+    #
+    # The version is pinned, so that a fresh clone gets the driver verify/ passed with rather than
+    # whatever nuget.org has that day. VERSIONS.md says which newer one there is. One version for
+    # both packages, because Confluent.Kafka asks for exactly the librdkafka.redist of its own.
+    $version = '2.15.0'
     $managedFile = 'Confluent.Kafka.dll'
     $managedPath = 'lib/net8.0/Confluent.Kafka.dll'
     if ($IsWindows) {
@@ -49,7 +54,7 @@ function Import-KfkLibrary {
             Write-PSFMessage -Level Verbose -Message "Nuget package 'Confluent.Kafka' has to be downloaded"
             $tmpFile = (New-TemporaryFile).FullName
             $tmpFolder = $tmpFile -replace '.{4}$'
-            Invoke-WebRequest -Uri 'https://www.nuget.org/api/v2/package/Confluent.Kafka' -OutFile $tmpFile -UseBasicParsing
+            Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Confluent.Kafka/$version" -OutFile $tmpFile -UseBasicParsing
             Expand-Archive -Path $tmpFile -DestinationPath $tmpFolder
             Move-Item -Path "$tmpFolder/$managedPath" -Destination $managedTarget
             Remove-Item -Path $tmpFile
@@ -60,7 +65,7 @@ function Import-KfkLibrary {
             Write-PSFMessage -Level Verbose -Message "Nuget package 'librdkafka.redist' has to be downloaded for $nativePath"
             $tmpFile = (New-TemporaryFile).FullName
             $tmpFolder = $tmpFile -replace '.{4}$'
-            Invoke-WebRequest -Uri 'https://www.nuget.org/api/v2/package/librdkafka.redist' -OutFile $tmpFile -UseBasicParsing
+            Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/librdkafka.redist/$version" -OutFile $tmpFile -UseBasicParsing
             Expand-Archive -Path $tmpFile -DestinationPath $tmpFolder
             if ($IsWindows) {
                 # Every file, not just librdkafka itself: it needs the OpenSSL, zlib and zstd
