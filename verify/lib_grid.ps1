@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Five traps this script exists to keep caught:
+# Six traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -41,6 +41,11 @@
 #   all the same, and each early return has to do that for itself. Write-SqlTable did not in four
 #   of them, so an Oracle reader handed to it stayed open, which is how the trap above begins. No
 #   scenario makes a writer give up, so none of them would notice this one either.
+# - Left alone, ODP.NET fetches every CLOB and BLOB in a round trip of its own. Get-OraDataReader,
+#   Read-OraQuery and Export-OraTable carry a line against that, and without it nothing comes back
+#   different, only later: 202 round trips for 200 texts where 2 are enough. A time is not a fact,
+#   so the server is asked how often the session came to it, through a second connection as
+#   SYSDBA. Demo 02 reads the 5458 texts of Users this way, and no scenario fails when it is slow.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
 # last block of Oracle.
@@ -58,6 +63,7 @@ $table = 'Verify_LibGrid'
 $back = 'Verify_LibGrid_Back'
 $binary = 'Verify_LibGrid_Binary'
 $text = 'Verify_LibGrid_Text'
+$notes = 'Verify_LibGrid_Notes'
 $view = 'Verify_LibGrid_View'
 $collection = 'Verify_LibGrid'
 
@@ -194,7 +200,7 @@ try {
         try {
             # The view first: PostgreSQL does not drop a table that a view still reads from
             & $provider.Invoke -Connection $connection -Query "DROP VIEW IF EXISTS $view"
-            foreach ($name in $table, $back, $binary, $text) {
+            foreach ($name in $table, $back, $binary, $text, $notes) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name)
             }
             & $provider.Invoke -Connection $connection -Query ($provider.Create -f $table)
@@ -396,6 +402,73 @@ try {
             }
 
             ##########################################################################
+            # A CLOB that travels with its row
+            ##########################################################################
+
+            # Oracle alone has this block. Left alone, ODP.NET fetches every CLOB and BLOB in a
+            # round trip of its own, at the moment the value is asked for. Get-OraDataReader,
+            # Read-OraQuery and Export-OraTable set InitialLOBFetchSize to -1 because of that.
+            # Without the line the same values come back, only later, so the question goes to the
+            # server: a second connection, as SYSDBA, reads how often the reading session came to
+            # it. SqlClient and Npgsql send such a value with its row and have nothing to set.
+            if ($label -eq 'Oracle') {
+                Invoke-OraQuery -Connection $connection -Query "CREATE TABLE $notes (id NUMBER(10) NOT NULL, note CLOB NULL)"
+                Invoke-OraQuery -Connection $connection -Query "INSERT INTO $notes (id, note) SELECT LEVEL, 'note ' || LEVEL FROM dual CONNECT BY LEVEL <= 200"
+
+                $sysCredential = [PSCredential]::new('sys', ('Passw0rd!' | ConvertTo-SecureString -AsPlainText -Force))
+                $sys = Connect-OraInstance -Instance $stackexchange.OraInstance -Credential $sysCredential -AsSysdba
+                $roundTripParams = @{
+                    Connection      = $sys
+                    Query           = 'SELECT s.value FROM v$sesstat s JOIN v$statname n ON n.statistic# = s.statistic# WHERE s.sid = :sid AND n.name = ''SQL*Net roundtrips to/from client'''
+                    ParameterValues = @{ sid = Invoke-OraQuery -Connection $connection -Query "SELECT SYS_CONTEXT('USERENV', 'SID') FROM dual" -As SingleValue }
+                    As              = 'SingleValue'
+                }
+
+                # The first one is the driver without the line. If it ever stops coming once for
+                # every CLOB, the three facts after it would pass whatever the functions do.
+                $notesPath = Join-Path -Path $folder -ChildPath 'notes.jsonl'
+                $readings = [ordered]@{
+                    'a command of the driver, left alone' = {
+                        $command = $connection.CreateCommand()
+                        $command.CommandText = "SELECT * FROM $notes"
+                        $reader = $command.ExecuteReader()
+                        while ($reader.Read()) { [PSCustomObject]@{ id = $reader.GetValue(0) ; note = $reader.GetValue(1) } }
+                        $reader.Dispose()
+                        $command.Dispose()
+                    }
+                    'Get-OraDataReader' = {
+                        $reader = Get-OraDataReader -Connection $connection -Table $notes
+                        while ($reader.Read()) { [PSCustomObject]@{ id = $reader.GetValue(0) ; note = $reader.GetValue(1) } }
+                        $reader.Dispose()
+                    }
+                    'Read-OraQuery' = {
+                        Read-OraQuery -Connection $connection -Query "SELECT * FROM $notes"
+                    }
+                    'Export-OraTable' = {
+                        Export-OraTable -Connection $connection -Table $notes -Path $notesPath
+                        [System.IO.File]::ReadAllLines($notesPath) | ConvertFrom-Json
+                    }
+                }
+                foreach ($reading in $readings.GetEnumerator()) {
+                    $before = Invoke-OraQuery @roundTripParams
+                    $rows = @(& $reading.Value)
+                    $roundTrips = (Invoke-OraQuery @roundTripParams) - $before
+
+                    # The texts are part of every fact: few round trips are easy when nothing is read
+                    $asStored = @($rows | Where-Object { $_.note -ceq "note $($_.id)" }).Count
+                    $detail = "$asStored of 200 texts as stored, $roundTrips round trips"
+                    if ($reading.Key -like '*-Ora*') {
+                        # More than none, because a counter that does not move is the counter of
+                        # another session
+                        Test-Fact -Name "Oracle round trips: $($reading.Key) gets the CLOBs with their rows" -Ok ($asStored -eq 200 -and $roundTrips -gt 0 -and $roundTrips -lt 200) -Detail $detail
+                    } else {
+                        Test-Fact -Name "Oracle round trips: precondition - $($reading.Key), comes to the server once for every CLOB" -Ok ($asStored -eq 200 -and $roundTrips -ge 200) -Detail $detail
+                    }
+                }
+                $sys.Close()
+            }
+
+            ##########################################################################
             # A data reader that is left to the garbage collector
             ##########################################################################
 
@@ -462,7 +535,7 @@ try {
             }
         } finally {
             & $provider.Invoke -Connection $connection -Query "DROP VIEW IF EXISTS $view" -EnableException:$false
-            foreach ($name in $table, $back, $binary, $text) {
+            foreach ($name in $table, $back, $binary, $text, $notes) {
                 & $provider.Invoke -Connection $connection -Query ($provider.Drop -f $name) -EnableException:$false
             }
             $connection.Close()

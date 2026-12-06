@@ -40,6 +40,9 @@ function Export-OraTable {
     try {
         $command = $Connection.CreateCommand()
         $command.CommandText = "SELECT * FROM $Table"
+        # Left alone, the driver fetches every CLOB and BLOB in a round trip of its own, at the moment
+        # the value is asked for. With -1 they travel with the rows.
+        $command.InitialLOBFetchSize = -1
         $command.CommandTimeout = 0
         $reader = $command.ExecuteReader()
         $columns = $reader.GetSchemaTable().Rows

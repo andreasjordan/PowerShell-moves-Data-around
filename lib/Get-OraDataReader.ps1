@@ -39,6 +39,9 @@ function Get-OraDataReader {
         Write-PSFMessage -Level Verbose -Message "Getting data reader for [$Query]"
         $command = $Connection.CreateCommand()
         $command.CommandText = $Query
+        # Left alone, the driver fetches every CLOB and BLOB in a round trip of its own, at the moment
+        # the value is asked for. With -1 they travel with the rows.
+        $command.InitialLOBFetchSize = -1
         if ($Transaction) {
             $command.Transaction = $Transaction
         }

@@ -12,6 +12,9 @@ function Read-OraQuery {
     Write-PSFMessage -Level Verbose -Message "Creating command from connection and setting query"
     $command = $Connection.CreateCommand()
     $command.CommandText = $Query
+    # Left alone, the driver fetches every CLOB and BLOB in a round trip of its own, at the moment
+    # the value is asked for. With -1 they travel with the rows.
+    $command.InitialLOBFetchSize = -1
     $command.CommandTimeout = $QueryTimeout
 
     if ($null -ne $ParameterValues) {
