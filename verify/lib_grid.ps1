@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Six traps this script exists to keep caught:
+# Seven traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -46,6 +46,11 @@
 #   different, only later: 202 round trips for 200 texts where 2 are enough. A time is not a fact,
 #   so the server is asked how often the session came to it, through a second connection as
 #   SYSDBA. Demo 02 reads the 5458 texts of Users this way, and no scenario fails when it is slow.
+# - A comment stays wrong for as long as nothing fails. Write-PgTable and Import-PgTable end every
+#   row of their COPY with an LF of their own, and until 2026-12-06 the comment there said that the
+#   CRLF of WriteLine would leave a carriage return on the last value of every row. PostgreSQL takes
+#   CRLF as well; what it refuses is a copy whose rows end both ways. The block of PostgreSQL on how
+#   a row of a COPY ends asks the server both.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
 # last block of Oracle.
@@ -399,6 +404,42 @@ try {
 
                 # So that a reader this function left open is not there for the next block to meet
                 $reader.Dispose()
+            }
+
+            ##########################################################################
+            # How a row of a COPY ends
+            ##########################################################################
+
+            # PostgreSQL alone has this block. It checks what the comment above the Write in
+            # Write-PgTable and Import-PgTable says, so it talks to the driver directly: the
+            # question is the server, not a function. The endings are written out rather than left
+            # to WriteLine, so that both facts mean the same on every system.
+            if ($label -eq 'PostgreSQL') {
+                # The text is the last value of every row, so a carriage return that stayed behind
+                # would be a fourth character of it
+                Invoke-PgQuery -Connection $connection -Query "TRUNCATE TABLE $back"
+                $writer = $connection.BeginTextImport("COPY $back (id, name) FROM STDIN")
+                foreach ($line in "1`tabc", "2`tdef", "3`tghi") { $writer.Write($line + "`r`n") }
+                $writer.Dispose()
+                $landed = @(Invoke-PgQuery -Connection $connection -Query "SELECT name, octet_length(name) AS bytes FROM $back ORDER BY id")
+                Test-Fact -Name 'PostgreSQL COPY: rows that all end in CRLF land without a carriage return' `
+                    -Ok (($landed.name -join ',') -ceq 'abc,def,ghi') -Detail "$($landed.Count) rows of $($landed.bytes -join ', ') bytes"
+
+                # The message is part of the fact, because a copy can be refused with 22P04 for
+                # other reasons too. A refused copy has already ended, so there is nothing to cancel.
+                Invoke-PgQuery -Connection $connection -Query "TRUNCATE TABLE $back"
+                $writer = $connection.BeginTextImport("COPY $back (id, name) FROM STDIN")
+                $raised = 'nothing thrown'
+                try {
+                    $writer.Write("1`tabc`n")
+                    $writer.Write("2`tdef`r`n")
+                    $writer.Dispose()
+                } catch {
+                    $raised = ($_.Exception.InnerException.Message -split "`n")[0]
+                }
+                $count = Invoke-PgQuery -Connection $connection -Query "SELECT COUNT(*) FROM $back" -As SingleValue
+                Test-Fact -Name 'PostgreSQL COPY: a copy whose rows end in LF and then in CRLF is refused as a whole' `
+                    -Ok ($raised -like '22P04: literal carriage return found in data*' -and $count -eq 0) -Detail "$raised, $count rows landed"
             }
 
             ##########################################################################

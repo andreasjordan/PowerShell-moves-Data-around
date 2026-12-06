@@ -495,7 +495,7 @@ than starting again in a scratchpad:
 .\verify\Invoke-Verify.ps1 -Only lib    # the lib/ functions no scenario reaches, half a minute
 ```
 
-106 checks over the six scenarios, and 108 more in `lib_grid.ps1`, which is deliberately unnumbered
+106 checks over the six scenarios, and 110 more in `lib_grid.ps1`, which is deliberately unnumbered
 because it is not a scenario. `verify/README.md` says what each script covers, what it changes, and
 why the transfer timings are printed rather than asserted. It is **not** a test suite: no Pester, no CI, no
 fixtures, and `01_setup.ps1` does not call it. A throwaway check takes its bugs with it, which is the
