@@ -504,7 +504,8 @@ argument for the folder.
 #### Known-good numbers
 
 Reproduce these rather than inventing a new check. Both repositories were driven through their own
-shipped functions and agreed on every one:
+shipped functions and agreed on every one. The two rows about CLOBs are this side's alone: they are
+about ODP.NET, and the sibling's `DIFFERENCES.md` says why it has no counterpart to them.
 
 | What | Number |
 | --- | --- |
@@ -517,7 +518,7 @@ shipped functions and agreed on every one:
 | 200 small CLOBs, read from Oracle | **2, 2 and 3** round trips through `Get-OraDataReader`, `Read-OraQuery` and `Export-OraTable`, and **202** through a command of the driver that is left alone, which is the precondition of the three. Without `InitialLOBFetchSize = -1` the three functions took 202, 202 and 203. For the 12220 rows of `Users` it is 84 against 5542 |
 | ProjectStatus | 9 rows after blanks are dropped, **8** after the `NEW PROJECTS:` heading is skipped, 4 rejected for 4 distinct reasons, 5 land after the colour retry, 3 handed back |
 | PhotoService photos | **24** images, **43.5 MB**, byte-identical by MD5 and length — and check they are not `NULL` first, because the `photo` rows exist with a `NULL` image until demo 4's first section loads them |
-| PhotoService transfer | first pass ~3.5 s, later passes ~0.37 s; the watermarks in the log are the point |
+| PhotoService transfer | The first pass carries the backlog and the later passes are cheaper — about 3.5 s against 0.37 s when this was written down. **The shape is the fact, not the times**: they depend on how long the shop has been running, so `verify/04_photoservice.ps1` asserts the shape and prints the milliseconds. The watermarks in the log are the point |
 
 ## Style
 
