@@ -37,6 +37,8 @@ function Import-SqlTable {
         $reader = $command.ExecuteReader()
         $targetSchemaTable = $reader.GetSchemaTable()
     } catch {
+        $streamReader.Dispose()
+        $fileStream.Dispose()
         Stop-PSFFunction -Message "Getting target schema table failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
         return
     } finally {
@@ -53,6 +55,8 @@ function Import-SqlTable {
             $null = $command.ExecuteNonQuery()
             $command.Dispose()
         } catch {
+            $streamReader.Dispose()
+            $fileStream.Dispose()
             Stop-PSFFunction -Message "Truncating table failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
             return
         } finally {
@@ -73,6 +77,8 @@ function Import-SqlTable {
         $bulkCopy.BulkCopyTimeout = 0
     } catch {
         if ($null -ne $bulkCopy) { $bulkCopy.Dispose() }
+        $streamReader.Dispose()
+        $fileStream.Dispose()
         Stop-PSFFunction -Message "Initializing bulk copy failed: $($_.Exception.InnerException.Message)" -Target $Table -EnableException $EnableException
         return
     }

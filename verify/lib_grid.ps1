@@ -14,7 +14,7 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Eight traps this script exists to keep caught:
+# Nine traps this script exists to keep caught:
 #
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
@@ -57,6 +57,11 @@
 #   the caller's object of that name, with nothing in the error to say so. Every such variable in
 #   lib/ is now assigned $null in front of its try block, and the block about the caller's
 #   variables shows what each of those three did before.
+# - An Import-*Table that gave up after it had opened its file - the target missing, not to be
+#   truncated, or its bulk copy not to be set up - returned without closing the file. It stayed open
+#   until the garbage collector got to it, and on Windows nobody could delete it or write to it
+#   until then. No scenario makes an import give up, so the block about the file an Import-*Table
+#   gives up on opens that file without sharing it afterwards.
 #
 # Needs SQL Server, PostgreSQL, Oracle and MongoDB running. About half a minute, most of it the
 # last block of Oracle.
@@ -468,6 +473,45 @@ try {
                 $command.Dispose()
                 $fileStream.Dispose()
                 $streamReader.Dispose()
+            }
+
+            ##########################################################################
+            # The file an Import-*Table gives up on
+            ##########################################################################
+
+            # An Import-*Table that gives up after it has opened the file has to close it all the
+            # same, and each early return has to do that for itself - as each one of a Write-*Table
+            # disposes the reader it was handed. Otherwise the file stays open until the garbage
+            # collector gets to it, and on Windows nobody can delete it or write to it until then.
+            # Each case makes the function give up at one step, with a file of its own, and then
+            # opens that file without sharing it, which only works when nobody else has it open.
+            # Import-PgTable has no third case, for the reason Write-PgTable has none: even a COPY
+            # into a view fails only when the rows are copied, and that step closes the file.
+            $giveUps = @(
+                @{ When = 'the target is not there' ; Step = 'Getting target schema table failed' ; Arguments = @{ Table = 'Verify_LibGrid_Missing' } }
+                @{ When = 'the target cannot be truncated' ; Step = 'Truncating table failed' ; Arguments = @{ Table = $view ; TruncateTable = $true } }
+            )
+            if ($provider.SetupFailure) {
+                $giveUps += @{ When = 'the bulk copy cannot be set up' ; Step = 'Initializing bulk copy failed' ; Arguments = $provider.SetupFailure }
+            }
+            foreach ($giveUp in $giveUps) {
+                $givenUpPath = Join-Path -Path $folder -ChildPath "given_up_$($provider.Import)_$($giveUps.IndexOf($giveUp)).xml"
+                Copy-Item -Path $xmlPath -Destination $givenUpPath
+                $arguments = $giveUp.Arguments
+                $raised = 'nothing thrown'
+                try {
+                    & $provider.Import -Connection $connection -Path $givenUpPath @arguments
+                } catch {
+                    $raised = ("$_" -split "`n")[0]
+                }
+                $closed = $true
+                try {
+                    [System.IO.File]::Open($givenUpPath, 'Open', 'ReadWrite', 'None').Dispose()
+                } catch {
+                    $closed = $false
+                }
+                Test-Fact -Name "$label $($provider.Import): the file is closed again when $($giveUp.When)" `
+                    -Ok ($raised -like "$($giveUp.Step)*" -and $closed) -Detail "closed: $closed, after: $raised"
             }
 
             ##########################################################################
