@@ -53,15 +53,18 @@ Import-Module -Name PSFramework
 # container mounts lib/ READ ONLY, so it can load a driver but can never download one. If these
 # lines moved after the containers start, a fresh clone would give the application a directory with
 # no drivers in it and no way to fix that itself.
+#
+# -EnableException turns a failed download into a failed setup. Without it the functions only warn,
+# and from 2026-11-10 on a fresh clone finished this script with exit code 0 and no PostgreSQL driver.
 . $PSScriptRoot/lib/Import-OraLibrary.ps1
-Import-OraLibrary
+Import-OraLibrary -EnableException
 
 . $PSScriptRoot/lib/Import-PgLibrary.ps1
-Import-PgLibrary
+Import-PgLibrary -EnableException
 
 # Kafka is the one driver that is not pure .NET, so this is also the step that puts the native
 # librdkafka next to the managed assembly - a different file per platform, which is the other
 # reason both runs of this script matter. Windows fetches librdkafka.dll and its OpenSSL, zlib and
 # zstd companions; WSL2 fetches librdkafka.so, which the container then uses as well.
 . $PSScriptRoot/lib/Import-KfkLibrary.ps1
-Import-KfkLibrary
+Import-KfkLibrary -EnableException

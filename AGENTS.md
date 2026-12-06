@@ -241,7 +241,8 @@ Unpinned, every fresh setup has been left without the PostgreSQL driver since 20
 Microsoft.Extensions.Logging.Abstractions 11 dropped the `lib\net9.0` folder `Import-PgLibrary` takes
 it from, and Npgsql 11 dropped `lib\net8.0` ten days later. The setup printed a warning and went on,
 and every machine that already had the DLLs worked on, because a driver is downloaded only when it is
-missing. So moving to a new version means changing it in the function and deleting the old file from
+missing. `03_pwsh_setup.ps1` calls the three with `-EnableException` since, so a failed download
+stops the setup. So moving to a new version means changing it in the function and deleting the old file from
 `lib/`; `VERSIONS.md` says what to check before.
 
 `03_pwsh_setup.ps1` calls all three, on both sides, **before `04_docker_compose.sh` starts anything** —
