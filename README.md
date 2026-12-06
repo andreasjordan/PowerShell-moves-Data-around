@@ -13,6 +13,12 @@ There is a sibling project that does the same things in Python:
 meant to be shown next to each other, and they are meant to live in the same WSL2 installation - see
 [Sharing one WSL2 installation with the sibling repository](#sharing-one-wsl2-installation-with-the-sibling-repository).
 
+The functions in `lib/` grew out of
+[PowerShell for DBAs](https://github.com/andreasjordan/PowerShell-for-DBAs), which is maintained next to
+this repository as the minimal variant: one folder per database system, MySQL included, and a core that
+needs nothing but the vendor's driver. If you want the minimal code, go there; if you want most
+features, this is the repository.
+
 
 
 ## Supported data sources and targets
@@ -225,6 +231,11 @@ Why it stops the other stack rather than letting the ports collide: both reposit
 ports, the same password *and* the same database names. A port conflict would at least be loud. Instead
 the other stack answers every connection, so a demo started while the sibling is up does not fail - it
 succeeds against the wrong volumes.
+
+[PowerShell for DBAs](https://github.com/andreasjordan/PowerShell-for-DBAs) has a lab of its own that
+publishes 1433, 1521 and 5432 with the same password. Its containers are not a compose project, so
+`start_demo.ps1` does not stop them - stop them yourself before you run `01_setup.ps1` or
+`start_demo.ps1` here.
 
 To see which stack is currently running:
 
