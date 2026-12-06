@@ -52,5 +52,8 @@ These are deliberate. Reporting them is noise:
 
 - Verify each finding by reading the code before reporting it. Say what concrete input or state
   produces the wrong behaviour.
+- For a finding in `lib/`, look at its counterpart in `../PowerShell-for-DBAs/`, if that repository is
+  checked out next to this one (`AGENTS.md` has the name map), and say whether it has the same defect.
+  A parameter or command it lacks is a feature, not a finding.
 - Do not run any container, WSL command or `demo/` script.
 - Report findings only. Do not edit files unless explicitly asked to afterwards.

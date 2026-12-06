@@ -19,6 +19,10 @@ so a change here is also a change to one half of a comparison:
 - The sibling keeps the reasoning behind every place the two differ in its `DIFFERENCES.md`. When a
   change here would make a documented difference wrong, say so.
 
+`lib/` also has an ancestor, [PowerShell for DBAs](https://github.com/andreasjordan/PowerShell-for-DBAs),
+kept in sync with this repository as the minimal variant — see *PowerShell for DBAs* below. In this
+file, *the sibling* always means the Python repository.
+
 **Prime directive:** optimize every change for *readability while being shown on a projector*, not for
 robustness, genericity or production hardening. If a change makes the code shorter and clearer, it is
 probably right. If it adds abstraction, indirection or defensive layers, it is probably wrong.
@@ -173,7 +177,8 @@ use the default one.
   switching repositories.
 - `04_docker_compose.sh` **stops the sibling project's containers** before `docker compose up`, found by
   the `com.docker.compose.project` label so that no file from the other repository is needed. Both entry
-  points call `04`, so both get it.
+  points call `04`, so both get it. The lab of PowerShell for DBAs has no such label, and `04` does not
+  see it — see *PowerShell for DBAs*.
 
 **Why stopping the other stack is not optional, and why a port conflict is the least of it.** Both
 repositories publish the same ports *and* use the same password *and* create the same database names. A
@@ -289,7 +294,7 @@ out in `05` on purpose.
 | `measure/` | `copy_text_or_binary.ps1`, the PowerShell half of the sibling's `COPY-TEXT-OR-BINARY.md`: text `COPY` as shipped against binary `COPY`, five rounds each. It holds a binary version of the loop of `Write-PgTable` that is deliberately **not** in `lib/` — the decision was text, so do not move it there. **Not a verify script**: it prints times and asserts nothing, and `Invoke-Verify.ps1` does not run it. Needs the containers up, about four minutes. When it changes, the numbers on that page are the ones to check. |
 | `ODP-NET-DEFECT.md` | The record of the driver defect behind the Oracle lines in `lib/` that look redundant: a data reader that ODP.NET disposes from the garbage collector damages a CLOB being read, and the driver leaves such readers behind itself. Written for somebody who knows ODP.NET and not this repository, with a script in it that reproduces everything and uses no `lib/` function. **When the driver in `lib/` changes, run that script again** and bring the table and the versions on the page up to date; it was last run with 23.26.300 and 23.26.401. |
 | `VERSIONS.md` | Every version in the lab — where it is decided, which one was tested, what is newer upstream and what was decided about it — as a dated snapshot to plan the next upgrade by. Its infrastructure section is the same text in the sibling's, so refresh both in one session. **When a version changes in `modules.txt`, `docker/docker-compose.yaml`, a setup script or an `Import-*Library` function, change it there in the same commit.** |
-| `SIBLING-FINDINGS.md` | The cross-repository work queue. Currently empty. |
+| `SIBLING-FINDINGS.md` | The work queue with the Python sibling. Currently empty. The one with PowerShell for DBAs is that repository's `OPEN-TOPICS.md`. |
 
 ## The lib/ naming grid
 
@@ -315,9 +320,41 @@ design. Before changing `lib/Xxx-SqlYyy.ps1`, read `Xxx-OraYyy.ps1` and `Xxx-PgY
 the same change to all siblings, or say explicitly why that provider has to differ. Unexplained
 divergence between siblings is a bug. **This rule also reaches across repositories:** if the Python
 function has a parameter or a guard clause and this one does not, that is a finding unless the
-difference is inherent to the language.
+difference is inherent to the language. Towards PowerShell for DBAs it reaches for fixes only — see the
+next section.
 
 `lib/README.md` has the full index, including which cells of the grid are deliberately empty.
+
+## PowerShell for DBAs
+
+[PowerShell for DBAs](https://github.com/andreasjordan/PowerShell-for-DBAs), checked out next to this
+repository as `../PowerShell-for-DBAs`, is what `lib/` grew out of: wrapper commands that give
+PowerShell one API for SQL Server, Oracle, PostgreSQL and MySQL/MariaDB, one folder per database system
+and each folder complete on its own, with a core that needs nothing but the vendor's driver — not even
+PSFramework. Since 2026-12-06 it is maintained again and kept in sync with this repository, as the
+minimal variant: **if you want the minimal code, go there; if you want most features, come here.** Its
+`AGENTS.md` (*The sibling*) and `OPEN-TOPICS.md` describe the arrangement from that side; read its
+`AGENTS.md` before the first change there.
+
+| Here | There |
+| --- | --- |
+| `lib/*-Sql*.ps1`, `lib/*-Ora*.ps1`, `lib/*-Pg*.ps1` | `SQLServer/`, `Oracle/`, `PostgreSQL/` — same file name |
+| `Get-SqlDataReader`, `Get-OraDataReader`, `Get-PgDataReader` | `Get-SqlTableReader`, `Get-OraTableReader`, `Get-PgTableReader` |
+| `*-Mdb*` (MongoDB), `*-Kfk*` (Kafka), `*-Mio*` (MinIO) | no counterpart |
+| no counterpart | `MySQL/*-My*.ps1` |
+
+- **Fixes travel both ways, features do not.** A missing guard clause, dispose or conversion found here
+  is a fix there too, and the other way round. A parameter or command this repository has in addition —
+  `-Query` on `Get-*DataReader`, for example — is a feature, and is not ported unless the owner asks.
+- **A defect found here is checked there.** When it cannot be fixed there in the same session, it is
+  queued in `../PowerShell-for-DBAs/OPEN-TOPICS.md`, in that file's shape. Its section *For PowerShell
+  moves Data around* is the queue in the other direction. `SIBLING-FINDINGS.md` and the sibling's
+  `DIFFERENCES.md` stay about the Python repository.
+- **The two labs collide.** Both publish 1433, 1521 and 5432 with the same password, and the owner works
+  on one of them at a time. The lab there is plain `docker run`, not a compose project, so
+  `04_docker_compose.sh` cannot stop it: containers named `SQLServer`, `Oracle`, `MySQL`, `MariaDB`,
+  `PostgreSQL` and `PostGIS`, which until Q02 there is done have `--restart always` and come back with
+  every WSL2 boot. **An agent that finds them running stops and asks.**
 
 ## Function contract
 
@@ -418,7 +455,7 @@ committed — do not put it in the shared `settings.json`, which would grant it 
 everyone who clones this repository. **If your `settings.local.json` does not grant it, the containers
 are off limits** — verify statically and say so, rather than starting anything.
 
-Where it is granted, two limits remain:
+Where it is granted, three limits remain:
 
 - **`wsl --unregister` needs the owner**, because putting the distribution back needs an elevated
   session. It stays denied even on the owner's machine.
@@ -427,6 +464,8 @@ Where it is granted, two limits remain:
   time, it is **whatever state somebody has not saved**: a demo half stepped through, a table being
   looked at, photos loaded into PostgreSQL by demo 4. Ask, and say what will go. `docker compose stop`
   is the right thing for merely switching repositories.
+- **The lab of PowerShell for DBAs is the owner's to stop.** If `docker ps -a` shows its containers
+  running, stop and ask before starting anything here — see *PowerShell for DBAs*.
 
 **One consequence worth taking advantage of.** The init SQL under `docker/` only runs on empty volumes.
 Rebuilding is cheap, so **edit the init SQL and rebuild instead of writing a migration**, unless the
