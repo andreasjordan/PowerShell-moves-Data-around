@@ -133,8 +133,8 @@ function Write-PgTable {
                         "$value".Replace('\', '\\').Replace("`t", '\t').Replace("`n", '\n').Replace("`r", '\r')
                     }
                 }
-                # Not WriteLine: on Windows that ends the line with CRLF and leaves a carriage
-                # return on the last value of every row
+                # LF and not WriteLine, so that every row ends the same on every system. PostgreSQL
+                # would take CRLF too, which WriteLine writes on Windows, but not a mix of the two
                 $writer.Write(($values -join "`t") + "`n")
                 $completed++
 
