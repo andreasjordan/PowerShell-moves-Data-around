@@ -15,7 +15,7 @@
 #
 # Needs SQL Server, Oracle and PostgreSQL running. It loads Users.xml into the shipped Users tables
 # of SQL Server and Oracle, as verify/02_stackexchange.ps1 does, and truncates them at the end. It
-# creates Measure_* tables in PostgreSQL and drops them again. Takes about six minutes.
+# creates Measure_* tables in PostgreSQL and drops them again. Takes about four minutes.
 #
 # Every timed variant runs five times, and the line to read is the median with the lowest and the
 # highest round behind it. One round says very little, and three were not enough either.

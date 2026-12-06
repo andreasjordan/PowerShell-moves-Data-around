@@ -70,6 +70,33 @@ second: `.052` arrives as `.053`, `.001` as `.000`, and `23:59:59.999` as midnig
 place where the Oracle functions carry their CLOB guard. Oracle and PostgreSQL keep the value as it
 is, so their functions have no such line.
 
+**On Oracle a CLOB or BLOB is fetched with its row**, because `Get-OraDataReader`, `Read-OraQuery`
+and `Export-OraTable` set `InitialLOBFetchSize = -1` on their command. Left alone, ODP.NET fetches
+every CLOB and BLOB that is not empty in a round trip of its own, at the moment the value is asked
+for. Reading the 12,220 rows of `Users` took 5,542 round trips that way: 84 for the rows and one for
+each of the 5,458 `AboutMe` that hold a text. With the line it takes the 84. A round trip costs 1 to
+2 milliseconds in this lab, on SQL Server as on Oracle.
+
+Demo 02 shows it: its transfer of those rows from Oracle into PostgreSQL took 15.7 and 14.0 seconds
+in two runs of `measure/copy_text_or_binary.ps1` before the line, and 5.9 and 4.9 seconds in two runs
+with it, each the median of five rounds. The same rows from SQL Server took 5.1 and 4.6 seconds in
+the two later runs.
+
+What comes back is the same with and without the line: a `String` or a `Byte[]`, `DBNull` for NULL,
+an empty value for an empty LOB. A large LOB gains nothing and loses nothing: twenty CLOBs of two
+million characters each took the same time either way, and came back as stored. So nothing fails
+when the line goes, and `verify/lib_grid.ps1` asks the server instead: it counts the round trips of
+the reading session through a second connection as SYSDBA.
+
+- **`Invoke-OraQuery` has no such line and needs none.** `OracleDataAdapter.Fill` gets the same rows
+  in 84 round trips as it is.
+- **It is three lines and not one**, because the driver has the setting on the command only. There
+  is nothing for it on the connection or in the connection string.
+- **Do not turn `-1` into a size.** A positive value counts into the size of a row, so fewer rows
+  come per fetch: with 32767 the same read took 1,529 round trips.
+
+`SqlClient` and `Npgsql` send such a value with its row and have nothing to set.
+
 **An Oracle data reader must never be left to the garbage collector.** ODP.NET disposes a reader that
 nobody disposed from the thread of the garbage collector, whenever that runs. A large CLOB that the
 same connection is reading at that moment arrives with the right length and the wrong content: later

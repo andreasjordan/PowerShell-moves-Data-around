@@ -61,7 +61,7 @@ more than five minutes, and the whole run took 913 seconds. Without it the run t
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
-| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
+| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, the round trips Oracle needs for 200 CLOBs, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
 
 **`lib_grid.ps1` is the one file here that is not a scenario, and the missing number says so.** Every
 other script pairs with a `demo/NN_<name>.ps1`; a `07_` would promise a seventh demo that does not
@@ -74,7 +74,7 @@ and a hole in one of them shows. Nothing else in this folder would ever notice i
 `Remove-MdbCollection` is the tenth: demo 02's MongoDB bonus and the photoservice container call it,
 and no other verify script does.
 
-Six things about it worth knowing before changing it:
+Seven things about it worth knowing before changing it:
 
 - **It builds its own fixture rather than using scenario data**, because the properties being checked
   have to be there deliberately: four different non-zero millisecond values, a `NULL` row,
@@ -95,6 +95,14 @@ Six things about it worth knowing before changing it:
   are done. Each case makes the function give up at one step and then asks the reader whether it is
   closed. The step is part of the fact, so a call that fails somewhere else does not pass for it.
   One way out has no case: that the source cannot describe its columns, which no real reader does.
+- **It opens a second connection to Oracle as SYSDBA, and only reads with it.** Left alone, ODP.NET
+  fetches every CLOB in a round trip of its own, and the line against that in `Get-OraDataReader`,
+  `Read-OraQuery` and `Export-OraTable` changes no value, only the time. A time is not a fact, so the
+  script asks the server how often the reading session came to it: `v$sesstat`, which the
+  `stackexchange` user cannot read. For 200 texts it is 2 or 3 round trips with the line and 202
+  without. The first of the four facts reads the table through a command of the driver that is left
+  alone and has to count at least 200 — if a later driver stops coming once per CLOB, the other
+  three would pass whatever the functions do, and that fact says so.
 - **Its last Oracle block is two loops, and they must stay two, in that order.** ODP.NET damages a
   large CLOB while it is read if the garbage collector disposes a data reader of the same connection
   at that moment, and the driver leaves such readers behind by itself — `lib/README.md` says where.
