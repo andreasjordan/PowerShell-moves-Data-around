@@ -34,7 +34,7 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | Docker Engine | with apt, `02_wsl2_setup.sh` | 29.7.2 | 29.10.1 | 29.10.1 | moves with the next setup run |
 | Docker Compose | with apt, `02_wsl2_setup.sh` | 5.4.0 | 5.8.1 | 5.8.1 | moves with the next setup run |
 | 7-Zip in WSL2 | with apt, `02_wsl2_setup.sh` | 23.01 | 23.01 | 26.06 | follows Ubuntu, which ships 23.01 |
-| SQL Server | pinned, `2025-CU5-ubuntu-24.04` | 17.0.4045.5, CU5 | 17.0.5065.9, CU11 | the same | open |
+| SQL Server | pinned, `2025-CU11-GDR1-ubuntu-24.04` | 17.0.5075.4, CU11 + GDR | 17.0.5075.4 | the same | updated 2026-12-31 ([KB5133577](https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2025/build-versions)) |
 | Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
 | PostgreSQL with PostGIS | pinned to the major, `postgis/postgis:18-3.6`; the patch moves when the image is pulled again | PostgreSQL 18.4, PostGIS 3.6.4 | PostgreSQL 18.7; PostGIS 3.7 as `18-3.7` | PostgreSQL 19.0, as `19-3.7` | open |
 | pgAdmin | pinned, `9.15.0` | 9.15.0 | 9.19.0 | 9.19.0 | open |

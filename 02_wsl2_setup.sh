@@ -75,8 +75,8 @@ step "Installing 7-Zip"
 apt_get install p7zip-full
 
 # To pull and save the docker images:
-# docker pull mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04
-# docker save -o /mnt/c/tmp/DockerImages/SQLServer.tar mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04
+# docker pull mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
+# docker save -o /mnt/c/tmp/DockerImages/SQLServer.tar mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
 # docker pull container-registry.oracle.com/database/free:23.26.4.0
 # docker save -o /mnt/c/tmp/DockerImages/Oracle.tar container-registry.oracle.com/database/free:23.26.4.0
 
@@ -90,11 +90,11 @@ if [ -f "/mnt/c/tmp/DockerImages/SQLServer.tar" ] || [ -f "/mnt/c/tmp/DockerImag
 fi
 
 if [ -f "/mnt/c/tmp/DockerImages/SQLServer.tar" ]; then
-    if ! docker image inspect mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04 >/dev/null 2>&1; then
-        echo "Loading docker image 2025-CU5-ubuntu-24.04 for SQL Server from file..."
+    if ! docker image inspect mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04 >/dev/null 2>&1; then
+        echo "Loading docker image 2025-CU11-GDR1-ubuntu-24.04 for SQL Server from file..."
         docker load -i /mnt/c/tmp/DockerImages/SQLServer.tar
-        if ! docker image inspect mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04 >/dev/null 2>&1; then
-            echo "Failed to load SQL Server image, exiting with error."
+        if ! docker image inspect mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04 >/dev/null 2>&1; then
+            echo "SQLServer.tar did not provide the required image. Refresh the archive or move it aside to let Compose pull the image."
             exit 1
         fi
     else

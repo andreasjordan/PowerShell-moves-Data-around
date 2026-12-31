@@ -4,7 +4,7 @@ services:
 
   sqlserver:
     # To find latest SQL Server images, see https://mcr.microsoft.com/en-us/artifact/mar/mssql/server
-    image: mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-24.04
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
     ports:
       - 1433:1433
     environment:
