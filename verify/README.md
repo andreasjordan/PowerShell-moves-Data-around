@@ -60,8 +60,8 @@ more than five minutes, and the whole run took 913 seconds. Without it the run t
 | `03_geodata.ps1` | 258 distinctly named features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. Includes a large Oracle bind for Canada. |
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
-| `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
-| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, the file an `Import-*Table` gives up on, closed as well, a caller's objects that have the names a `catch` or `finally` block disposes, left open, how PostgreSQL takes the end of a row in a `COPY`, the round trips Oracle needs for 200 CLOBs, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
+| `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and both the replay and [MongoDB orders](#mongodb-checks) compared to PostgreSQL | **Stops and starts the shop** — see below. |
+| `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, the file an `Import-*Table` gives up on, closed as well, a caller's objects that have the names a `catch` or `finally` block disposes, left open, how PostgreSQL takes the end of a row in a `COPY`, the round trips Oracle needs for 200 CLOBs, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture and checks a [MongoDB round trip](#mongodb-checks). |
 
 **Geodata.** The source can change formatting between downloads. The check reads `countries.geojson`
 as a GeoJSON FeatureCollection and expects 258 Features with 258 distinct, nonblank names. Each
@@ -148,6 +148,29 @@ is printed rather than asserted. One case in particular:
 subset in every session — and asserted only that the failure was not total. On Oracle 26ai none fail,
 so the read-back is asserted now, down to every coordinate. The sibling's `DIFFERENCES.md` has the
 numbers of both.
+
+## MongoDB checks
+
+- [lib_grid.ps1](lib_grid.ps1) uses the `stackexchange` account. It reads a marker back
+  before replacing the collection with seven documents through the library. It checks the
+  IDs, Unicode text, numbers, booleans, an explicit null, an ordered array inside a nested
+  document and UTC timestamps with milliseconds. The drop checks run on the same collection.
+- [06_eventstreaming.ps1](06_eventstreaming.ps1) reads `photoservice.Orders` with the
+  `photoservice` account while the shop is stopped for the replay. Every PostgreSQL order
+  must have exactly one document. The check compares the customer, creation time, photos
+  by ID, names, quantities and unit prices. The total must equal the sum of the line prices
+  in PostgreSQL. MongoDB generates its own `_id`, so the comparison uses `OrderId`.
+
+The shop writes local time to PostgreSQL. The comparison converts that time to UTC for
+Mdbc. The host and the shop must share a time zone. A single photo can be a single object
+because PowerShell unwraps a one-item pipeline.
+
+The shop commits in PostgreSQL before publishing to Kafka and writing to MongoDB.
+Stopping it between those steps can leave one order missing from both comparisons.
+The test holds a PostgreSQL `SHARE` lock on `customer` and `order_header` until the shop
+stops. Reads can continue. The single shop loop finishes publishing and blocks on its
+next write. The test waits up to 15 seconds for that blocked write before asking Compose
+to stop the shop. Run this check with the shop as the only writer to these tables.
 
 ## What they change
 

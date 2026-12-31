@@ -6,7 +6,7 @@
 # that existed at the time: the topic must hold one application generation, and the timestamps on it
 # must be whole milliseconds.
 #
-# Needs SQL Server, PostgreSQL, Redpanda and the photoservice container running.
+# Needs SQL Server, PostgreSQL, MongoDB, Redpanda and the photoservice container running.
 #
 # IT STOPS THE SHOP AND STARTS IT AGAIN. Freezing the source is the only way to compare a replay
 # against PostgreSQL without the two moving apart underneath - and starting it again truncates its
@@ -104,11 +104,79 @@ try {
     # The real topic, with the shop frozen
     ##########################################################################
 
-    Write-VerifyLine '      stopping the shop so that the topic and PostgreSQL stop moving apart'
-    wsl --cd "$repositoryRoot/docker" --user root docker compose stop photoservice *> $null
-    Start-Sleep -Seconds 3
+    # A stop just after COMMIT can lose the last Kafka event and MongoDB document.
+    # Let the single shop loop finish publishing, then catch it at its next write.
+    Write-VerifyLine '      waiting for the shop to finish publishing before stopping it'
+    $gate = $pg.BeginTransaction()
+    try {
+        Invoke-PgQuery -Connection $pg -Transaction $gate -QueryTimeout 10 -Query 'LOCK TABLE customer, order_header IN SHARE MODE'
+        $deadline = (Get-Date).AddSeconds(15)
+        do {
+            $waiting = Invoke-PgQuery -Connection $pg -Transaction $gate -As SingleValue -Query @"
+SELECT EXISTS (
+    SELECT 1 FROM pg_locks
+    WHERE NOT granted AND mode = 'RowExclusiveLock'
+      AND relation IN ('customer'::regclass, 'order_header'::regclass)
+      AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+) AS waiting
+"@
+            if ($waiting) { break }
+            if ((Get-Date) -gt $deadline) { throw 'No shop write reached the PostgreSQL lock within 15 seconds' }
+            Start-Sleep -Milliseconds 100
+        } while ($true)
+        wsl --cd "$repositoryRoot/docker" --user root docker compose stop photoservice *> $null
+        if ($LASTEXITCODE) { throw 'Could not stop the shop' }
+    } finally {
+        $gate.Dispose()
+    }
 
     try {
+        # The shop also writes a nested document after committing each order.
+        # Compare by order and photo ID. PostgreSQL does not promise an array order.
+        $source = Invoke-PgQuery -Connection $pg -Query @"
+SELECT h.id, h.created_at, h.customer_id, c.firstname, c.surname, c.email, c.city,
+       d.photo_id, p.name, d.quantity, p.price AS unit_price, d.price AS line_price
+FROM order_header h
+LEFT JOIN customer c ON c.id = h.customer_id
+LEFT JOIN order_detail d ON d.order_id = h.id
+LEFT JOIN photo p ON p.id = d.photo_id
+ORDER BY h.id, d.photo_id
+"@
+        $groups = @($source | Group-Object id | Sort-Object { [int]$_.Name })
+        $orders = @(Read-MdbCollection -Connection $photoservice.MdbConnection -Collection Orders -Sort @{ OrderId = 1 } -EnableException)
+        $sameIds = $groups.Count -gt 0 -and $groups.Count -eq $orders.Count
+        $badHeaders = $badPhotos = $badPrices = 0
+        for ($i = 0; $i -lt $groups.Count; $i++) {
+            $items = $groups[$i].Group
+            $h = $items[0]
+            $order = $orders[$i]
+            $customer = $order.Customer
+            if ($order.OrderId -ne $h.id) { $sameIds = $false }
+            # The shop writes local wall time to PostgreSQL. Mdbc returns UTC.
+            if ($order.CreatedAt -ne $h.created_at.ToUniversalTime() -or
+                $customer.CustomerId -ne $h.customer_id -or $customer.FirstName -cne $h.firstname -or
+                $customer.SurName -cne $h.surname -or $customer.EMail -cne $h.email -or
+                $customer.City -cne $h.city) { $badHeaders++ }
+
+            # A PowerShell foreach with just one result produces a single object.
+            $photos = @($order.Photos | Sort-Object { $_.Photo.PhotoId })
+            if ($photos.Count -ne $items.Count) { $badPhotos++ }
+            $total = 0d
+            for ($j = 0; $j -lt $items.Count; $j++) {
+                $item = $items[$j]
+                $photo = $photos[$j]
+                if ($null -eq $item.photo_id -or $photo.Photo.PhotoId -ne $item.photo_id -or
+                    $photo.Photo.Name -cne $item.name -or $photo.Quantity -ne $item.quantity -or
+                    $photo.Photo.Price -ne $item.unit_price) { $badPhotos++ }
+                $total += $item.line_price
+            }
+            if ($order.Price -ne $total) { $badPrices++ }
+        }
+        Test-Fact -Name 'MongoDB: order IDs match PostgreSQL exactly once' -Ok $sameIds -Detail "$($orders.Count) documents, $($groups.Count) orders"
+        Test-Fact -Name 'MongoDB: customer and creation time match PostgreSQL' -Ok ($sameIds -and !$badHeaders) -Detail "$badHeaders differences"
+        Test-Fact -Name 'MongoDB: photos, quantities and unit prices match PostgreSQL' -Ok ($sameIds -and !$badPhotos) -Detail "$badPhotos differences in $($source.Count) lines"
+        Test-Fact -Name 'MongoDB: order totals match PostgreSQL line sums' -Ok ($sameIds -and !$badPrices) -Detail "$badPrices differences"
+
         ######################################################################
         # The outbox, which is demo 6's first section
         ######################################################################

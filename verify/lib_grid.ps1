@@ -722,12 +722,50 @@ try {
     $mdb = $stackexchange.MdbConnection
     $listCollection = '{ listCollections: 1, nameOnly: true, filter: { name: "' + $collection + '" } }'
 
-    $documents = 1..7 | ForEach-Object { [PSCustomObject]@{ _id = $_ ; n = "document $_" } }
-    Write-MdbCollection -Connection $mdb -Collection $collection -Data $documents -TruncateCollection
+    # Prove there is something to truncate, then compare every field of the replacement.
+    $stale = [PSCustomObject]@{ _id = -1 }
+    Write-MdbCollection -Connection $mdb -Collection $collection -Data $stale -TruncateCollection -EnableException
+    $before = @(Read-MdbCollection -Connection $mdb -Collection $collection -EnableException)
+    Test-Fact -Name 'MongoDB: old document exists before truncate' -Ok ($before.Count -eq 1 -and $before[0]._id -eq -1)
+
+    $instant = [datetime]::new(2026, 8, 16, 23, 59, 59, 987, [DateTimeKind]::Utc)
+    $documents = 1..7 | ForEach-Object {
+        [PSCustomObject]@{
+            _id = $_
+            n = "Grüße 東京 $_"
+            amount = $_ + 0.25
+            active = ($_ % 2 -eq 0)
+            missing = $null
+            stamp = $instant.AddMilliseconds($_)
+            nested = [PSCustomObject]@{ values = @($_, -$_) }
+        }
+    }
+    Write-MdbCollection -Connection $mdb -Collection $collection -Data $documents -TruncateCollection -EnableException
+    $rows = @(Read-MdbCollection -Connection $mdb -Collection $collection -Sort @{ _id = 1 } -EnableException)
+    $stored = $rows.Count
+    Test-Fact -Name 'MongoDB: truncate replaced the old document' -Ok ($stored -eq 7 -and $rows._id -notcontains -1)
+
+    $badValues = $badTypes = $badNested = $badTime = 0
+    for ($i = 0; $i -lt $documents.Count; $i++) {
+        $row = $rows[$i]
+        $source = $documents[$i]
+        if ($row._id -ne $source._id -or $row.n -cne $source.n -or $row.amount -ne $source.amount -or
+            $row.active -ne $source.active -or $null -ne $row.missing) { $badValues++ }
+        if ($row._id -isnot [int] -or $row.n -isnot [string] -or $row.amount -isnot [double] -or
+            $row.active -isnot [bool] -or $row.PSObject.Properties.Name -cnotcontains 'missing') { $badTypes++ }
+        $values = $row.nested.values
+        if ($values -isnot [Collections.IList] -or $values.Count -ne 2 -or
+            $values[0] -ne $source.nested.values[0] -or $values[1] -ne $source.nested.values[1]) { $badNested++ }
+        if ($row.stamp -isnot [datetime] -or $row.stamp.Kind -ne 'Utc' -or
+            $row.stamp -ne $source.stamp) { $badTime++ }
+    }
+    Test-Fact -Name 'MongoDB: IDs, Unicode text, numbers, booleans and null match' -Ok ($badValues -eq 0) -Detail "$badValues differences"
+    Test-Fact -Name 'MongoDB: scalar types and explicit null field survive' -Ok ($badTypes -eq 0) -Detail "$badTypes differences"
+    Test-Fact -Name 'MongoDB: nested arrays keep both elements in order' -Ok ($badNested -eq 0) -Detail "$badNested differences"
+    Test-Fact -Name 'MongoDB: UTC timestamps retain milliseconds' -Ok ($badTime -eq 0) -Detail "$badTime differences"
 
     # The precondition matters more here than anywhere else in this file: "the collection is gone"
     # is trivially true of a collection that was never created.
-    $stored = @(Read-MdbCollection -Connection $mdb -Collection $collection).Count
     $present = @((Invoke-MdbcCommand -Command $listCollection -Database $mdb.Database).cursor.firstBatch).Count
     Test-Fact -Name 'MongoDB: precondition - the collection exists and holds seven documents' -Ok ($present -eq 1 -and $stored -eq 7) -Detail "$present collection, $stored documents"
 
