@@ -175,6 +175,11 @@ use the default one.
   both sides, and leaves nothing running.
 - `start_demo.ps1` starts a demo, holds the WSL2 shell open, and is what you run after a reboot or when
   switching repositories.
+- Compose builds the shop from `docker/photoservice/Dockerfile` when its image is missing. After
+  changing the Dockerfile, run `wsl --cd "$PWD\docker" --user root docker compose build photoservice`
+  from the repository root before starting the lab. Keep the application, modules and drivers mounted
+  read-only. Check orders and transfers with `verify/04_photoservice.ps1` and the payment and shipment
+  events with `verify/06_eventstreaming.ps1` after the shop has run for at least two minutes.
 - `04_docker_compose.sh` **stops the sibling project's containers** before `docker compose up`, found by
   the `com.docker.compose.project` label so that no file from the other repository is needed. Both entry
   points call `04`, so both get it. The lab of PowerShell for DBAs has no such label, and `04` does not
@@ -283,7 +288,7 @@ Use `verify/03_geodata.ps1` to check the features and the large geometry used fo
 
 | Path | What it is |
 | --- | --- |
-| `00_check_host.ps1` | Checks that this machine has what the setup will not install: PowerShell 7.5, the modules in `modules.txt`, and a WSL2 default distribution with `apt-get`. Names every missing piece at once with the command that fixes it, and changes nothing. `01_setup.ps1` runs it first; it is also safe to run alone. |
+| `00_check_host.ps1` | Checks that this machine has what the setup will not install: PowerShell 7.6, the modules in `modules.txt`, and a WSL2 default distribution with `apt-get`. Names every missing piece at once with the command that fixes it, and changes nothing. `01_setup.ps1` runs it first; it is also safe to run alone. |
 | `01_setup.ps1` … `06_test_connections.ps1` | One-time setup, started from Windows, shells into WSL2. `01_setup.ps1` orchestrates the rest. It **builds only** — it stops the containers again at the end. |
 | `07_check_ports.ps1` | **Not part of the setup sequence.** A read-only diagnostic for when the Windows half cannot reach a database: per published port, whether Windows has a `wslrelay` listener and whether a connection gets through. |
 | `modules.txt` | The one list of PowerShell modules. Both installs read it; nothing else enumerates them. |

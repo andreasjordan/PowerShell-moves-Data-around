@@ -62,9 +62,9 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 
 | What | Set in | Tested | Newest in line | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
-| PowerShell on Windows | yours; `00_check_host.ps1` asks for 7.5 or later | 7.7.0 on .NET 11.0.0 | 7.7.0 | 7.7.0 | open: the floor of 7.5 is out of support since 2026-11-10 |
-| PowerShell in WSL2 | with apt, `02_wsl2_setup.sh` | 7.6.5 on .NET 10.0.11 | 7.6.10 | 7.7.0 | the next setup run takes 7.7.0, which the same apt repository has |
-| PowerShell in the photoservice container | pinned, `mcr.microsoft.com/powershell:preview-7.6-ubuntu-24.04` | 7.6.0-preview.3 on .NET 9.0.2 | — | nothing newer on MCR | open; .NET 9 is out of support since 2026-11-10 |
+| PowerShell on Windows | yours, `00_check_host.ps1` requires 7.6 or later | 7.6.11 on .NET 10.0.16 | 7.6.11 | 7.7.1 | minimum raised to 7.6 LTS on 2026-12-31 |
+| PowerShell in WSL2 | with apt, `02_wsl2_setup.sh` | 7.7.1 on .NET 11.0.1 | 7.7.1 | 7.7.1 | checked 2026-12-31 |
+| PowerShell in the photoservice container | pinned in [docker/photoservice/Dockerfile](docker/photoservice/Dockerfile) on Ubuntu 24.04 | 7.6.11 on .NET 10.0.16 | 7.6.11 | 7.7.1 | stay on 7.6 LTS, updated 2026-12-31 |
 | `System.Data.SqlClient` | comes with PowerShell | 4.9.1 | — | — | stays: the legacy client is deliberate, see `AGENTS.md` |
 | PSFramework | `modules.txt`; first install in WSL2, yours on Windows | 1.14.457 | 1.15.479 | 1.15.479 | open |
 | ImportExcel | `modules.txt`; first install in WSL2, yours on Windows | 7.8.10 | 7.8.10 | 7.8.10 | stays: the newest |
@@ -84,11 +84,12 @@ The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 lik
 - **PowerShell and .NET:** on .NET 11 a `Double` converts to a different `Decimal` than it did before,
   which is what one line in `Write-SqlTable` and `Import-SqlTable` is for — see `lib/README.md`.
   `verify/lib_grid.ps1` checks it under de-DE; run it under every PowerShell that runs the demos.
-  Raising the floor of 7.5 means `00_check_host.ps1`, the second line of every demo and `README.md`.
-- **The photoservice container:** MCR has no tag for a released 7.6 or 7.7. Its newest PowerShell
-  images are 7.5.0, built on 2025-01-30, and 7.6.0-preview.3, built on 2025-02-28 — so a newer
-  PowerShell needs another way into the container. It loads the modules of WSL2 and the drivers in `lib/`, so whatever it runs has to load
-  both. A driver that needs .NET 10 has to wait for this container.
+  Keep the minimum in `00_check_host.ps1`, the second line of every demo and `README.md` in sync.
+- **The photoservice container:** Compose builds a local image to run a stable PowerShell release.
+  Update the Linux x64 package URL and SHA-256 digest together using the
+  [PowerShell release assets](https://github.com/PowerShell/PowerShell/releases/tag/v7.6.11).
+  Rebuild the image with `docker compose build photoservice` in the WSL2 `docker/` directory.
+  Check that the shop loads the WSL2 modules and the drivers in `lib/`, including native librdkafka.
 - **A pin reaches a fresh clone, not a machine that has the file.** A pinned driver is downloaded
   only when its file is missing, so a machine that was set up before a pin changed keeps the version
   it has, and nothing says so. That is decided (2026-12-06), not overlooked: replacing a file of
@@ -103,9 +104,9 @@ The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 lik
   old file from `lib/`: the managed DLL, and for Kafka `librdkafka.dll` and `librdkafka.so` as well.
 - **ODP.NET:** run the script in `ODP-NET-DEFECT.md` again and bring that page up to date.
   `verify/lib_grid.ps1` checks the CLOB reads and the round trips that `InitialLOBFetchSize` saves.
-- **Npgsql:** 11 has nothing but `lib\net10.0`, so `LibPath` changes with it, and everything that loads
-  `lib/` has to run on .NET 10: PowerShell 7.6 or later instead of the floor of 7.5, and the
-  photoservice container. `Get-LocalTimestamp` in `docker/photoservice-app.ps1` exists because of how
+- **Npgsql:** 11 ships only `lib\net10.0`, so update `LibPath` with it. Both the shop and the
+  minimum supported PowerShell now run on .NET 10.
+  `Get-LocalTimestamp` in `docker/photoservice-app.ps1` exists because of how
   Npgsql converts a local `DateTime`, and the text `COPY` notes in `lib/README.md` are about this
   driver; the numbers on the sibling's `COPY-TEXT-OR-BINARY.md` come from `measure/`.
 - **Confluent.Kafka:** both packages move together. The Linux build has to be `centos8-librdkafka.so`

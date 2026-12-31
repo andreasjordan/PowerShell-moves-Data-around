@@ -38,12 +38,12 @@ Write-Host 'Checking this machine for what the setup needs'
 Write-Host ''
 
 # PowerShell itself
-# 7.5 is what the demos ask for on their second line, and this script is already running on
+# 7.6 is what the demos ask for on their second line, and this script is already running on
 # whatever is there, so the version is simply read rather than probed.
-$powershellOk = $PSVersionTable.PSVersion -ge [version]'7.5'
-Write-Result -Name 'PowerShell 7.5 or later' -Ok $powershellOk -Detail $PSVersionTable.PSVersion
+$powershellOk = $PSVersionTable.PSVersion -ge [version]'7.6'
+Write-Result -Name 'PowerShell 7.6 or later' -Ok $powershellOk -Detail $PSVersionTable.PSVersion
 if (-not $powershellOk) {
-    Add-Finding -What "PowerShell $($PSVersionTable.PSVersion), but the demos need 7.5 or later" `
+    Add-Finding -What "PowerShell $($PSVersionTable.PSVersion), but the demos need 7.6 or later" `
         -Fix 'winget install --id Microsoft.PowerShell --source winget'
 }
 

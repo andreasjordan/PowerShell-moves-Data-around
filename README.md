@@ -40,7 +40,7 @@ features, this is the repository.
 
 Some functionality can be used (and some can be changed to work) with Windows PowerShell 5.1, but most of the code is targeted at PowerShell 7, and is developed and run against the current 7.x release.
 
-`01_setup.ps1` itself needs PowerShell 7.5 or later, the version the demos ask for, because it downloads and loads the database drivers to check that they work on this side.
+`01_setup.ps1` itself needs PowerShell 7.6 or later, the version the demos ask for, because it downloads and loads the database drivers to check that they work on this side.
 
 The code is both tested on Windows 11 and an Ubuntu WSL2.
 
@@ -52,7 +52,7 @@ a trusted repository for you, which is not this repository's decision to make.
 
 Your machine needs three things, and that is the whole list:
 
-1. **PowerShell 7.5 or later**, which is what the demos ask for.
+1. **PowerShell 7.6 or later**, which is what the demos ask for.
 2. **The modules in `modules.txt`**, installed for your user:
    ```powershell
    Install-Module -Name (Get-Content ./modules.txt) -Scope CurrentUser
@@ -192,7 +192,23 @@ nothing on the topic but `Added customer`.
 
 The repository is designed for and tested on a Windows 11 system with 32 GB of RAM. WSL2 is configured with Docker to run the databases inside containers.
 
-These containers are used: SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with PostGIS, pgAdmin, MongoDB, Redpanda with its console, and one running the PhotoService application. The exact image versions are pinned in `docker/docker-compose.yaml`, and `VERSIONS.md` lists every version in the lab, what is newer and what was decided about it.
+The lab runs SQL Server 2025, Oracle AI Database 26ai Free, PostgreSQL with PostGIS, pgAdmin,
+Redpanda with its console, MongoDB and the PhotoService application. See
+[`docker/docker-compose.yaml`](docker/docker-compose.yaml) for the services and [`VERSIONS.md`](VERSIONS.md)
+for the tested versions.
+
+On the first start, Compose builds the PhotoService image inside WSL2 from
+[`docker/photoservice/Dockerfile`](docker/photoservice/Dockerfile). The build uses Ubuntu 24.04
+and downloads the official PowerShell 7.6.11 LTS package for Linux x64 from GitHub. Docker checks
+its SHA-256 digest. The shop mounts the application, the WSL2 PowerShell modules and the drivers
+in `lib/` at runtime. Editing the application only requires a restart of the shop.
+
+After changing the Dockerfile, rebuild the image from the repository root in PowerShell before
+the next demo. The next `./start_demo.ps1` picks up the new image.
+
+```powershell
+wsl --cd "$PWD\docker" --user root docker compose build photoservice
+```
 
 Two of the containers have a web interface:
 
@@ -206,7 +222,7 @@ it as a literal, so changing `docker/.env` alone is not enough to change it ever
 
 The initial PowerShell code must be run inside WSL2 to set up the sample data.
 
-The demo PowerShell code can be executed either inside WSL2 or on the Windows 11 system. However, to run all demos, PowerShell 7.5 or later is required.
+The demo PowerShell code can be executed either inside WSL2 or on the Windows 11 system. However, to run all demos, PowerShell 7.6 or later is required.
 
 A video of the installation is available here: https://youtu.be/0NNNqPau4Go — it shows
 `start_containers.ps1`, which is now `start_demo.ps1`.
@@ -288,8 +304,8 @@ WSL2 for most of them, and finishes on the Windows side:
 
 | Step | Runs as | What it does |
 | --- | --- | --- |
-| `00_check_host.ps1` | you, on Windows | Checks that this machine has PowerShell 7.5, the modules in `modules.txt` and a WSL2 distribution, and stops with a list if it has not. Installs nothing. First, because it is the only step that costs nothing when it fails |
-| `02_wsl2_setup.sh` | root, in WSL2 | PowerShell, Docker and 7-Zip |
+| `00_check_host.ps1` | you, on Windows | Checks that this machine has PowerShell 7.6, the modules in `modules.txt` and a WSL2 distribution, and stops with a list if it has not. Installs nothing. First, because it is the only step that costs nothing when it fails |
+| `02_wsl2_setup.sh` | root, in WSL2 | PowerShell, Docker with Buildx and Compose, and 7-Zip |
 | `03_pwsh_setup.ps1` | root, in WSL2 | The modules in `modules.txt`, machine-wide so that the PhotoService container can mount them - and the database drivers into `lib/`, including the Linux build of librdkafka that the container needs |
 | `03_pwsh_setup.ps1` again | you, on Windows | The same script, which on Windows only downloads the drivers into `lib/` - Oracle, Npgsql and Confluent.Kafka with the *Windows* build of its native librdkafka - and loads them, which is the check that this side can. It installs nothing on your machine. Both driver steps run before the containers start, because `lib/` is mounted read only into the PhotoService container and it can load a driver but never download one |
 | `04_docker_compose.sh` | root, in WSL2 | Waits for the docker daemon, starts the containers, and waits until SQL Server, PostgreSQL, MongoDB and Oracle have created the demo databases |

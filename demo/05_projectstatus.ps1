@@ -1,5 +1,5 @@
 break
-# This script works with both PowerShell 5.1 and PowerShell 7.5 or later
+# This script works with both PowerShell 5.1 and PowerShell 7.6 or later
 
 # cd ./demo ; function prompt { "PS $(if ($NestedPromptLevel -ge 1) { '>>' })> " } ; cls
 

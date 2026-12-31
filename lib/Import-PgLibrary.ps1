@@ -9,8 +9,8 @@ function Import-PgLibrary {
 
     # The versions are pinned, so that a fresh clone gets the driver verify/ passed with rather than
     # whatever nuget.org has that day. VERSIONS.md says which newer one there is. A new major can
-    # also drop the folder that LibPath names: Npgsql 11 has nothing but lib\net10.0, which
-    # PowerShell 7.5 and the photoservice container cannot load, because both run on .NET 9.
+    # also drop the folder that LibPath names. Npgsql 11 ships only lib\net10.0, so an upgrade
+    # needs a matching LibPath even though PowerShell 7.6 already runs on .NET 10.
     $library = @(
         @{
             Package = 'Npgsql'
