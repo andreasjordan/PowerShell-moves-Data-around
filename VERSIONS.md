@@ -15,8 +15,8 @@ the shop.
 
 | Repository | Full run on Windows | Additional checks in WSL2 |
 | --- | --- | --- |
-| PowerShell | 7.6.11 · 239/239 | 7.7.1 · 205/205 in scenarios 01–05 and `lib_grid.ps1` |
-| Python | 3.15.3 · 194/194 | 3.14.11 · 160/160 in scenarios 01–05 and `lib_grid.py` |
+| PowerShell | 7.6.11 · 249/249 | 7.7.1 · 211/211 in scenarios 01–05 and `lib_grid.ps1` |
+| Python | 3.15.3 · 204/204 | 3.14.11 · 166/166 in scenarios 01–05 and `lib_grid.py` |
 
 Both connection checks passed on Windows and in WSL2. The counts cover the verification
 scripts. The interactive demos were not run.
@@ -50,7 +50,7 @@ Stop one stack before starting the other because they publish the same ports.
 | Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
 | PostgreSQL with PostGIS | `postgis/postgis:18-3.7` pins both release lines, patch versions float | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 19.0, as `19-3.7` | stay on PostgreSQL 18, updated 2026-12-31 |
 | pgAdmin | pinned, `9.20.0` | 9.20.0 | 9.20.0 | the same | updated 2026-12-31 |
-| MongoDB | pinned, `7.0.50` | 7.0.50 | 7.0.50 | 9.0.9 | updated 2026-12-31 within 7.0, supported until 2027-08-31 |
+| MongoDB | pinned, `8.0.40` | 8.0.40 | 8.0.40 | 9.0.9 | updated 2026-12-31 with a fresh `mongo8` volume and feature compatibility version 8.0 |
 | Redpanda | pinned, `v26.3.2` | 26.3.2 | 26.3.2 | the same | updated 2026-12-31 |
 | Redpanda Console | pinned, `v3.15.0` | 3.15.0 | 3.15.0 | the same | updated 2026-12-31 |
 
@@ -60,8 +60,8 @@ Stop one stack before starting the other because they publish the same ports.
   packages and Docker without disturbing the shared 24.04 installation.
 - **PostgreSQL 19** needs a fresh volume. Check the initialization scripts and geometry
   round trips with PostGIS before moving both labs.
-- **MongoDB** stays on 7.0 for now. Choose a successor before 2027-08-31 and test a fresh
-  volume with both Mdbc and PyMongo. The newest image alone does not establish compatibility.
+- **MongoDB 9.0** needs a compatibility check for the .NET driver bundled with Mdbc
+  and for PyMongo before changing both labs.
 
 ### Before changing the infrastructure
 
@@ -72,6 +72,12 @@ Stop one stack before starting the other because they publish the same ports.
   holds the software of its release as well — which is why it is called `oracle26ai`, and why the next
   Oracle image gets a new volume name too. Rebuilding the lab takes about two minutes, but
   `docker compose down -v` takes unsaved state with it, so ask first.
+- **MongoDB.** Follow the [volume and rollback instructions](README.md#switching-from-mongodb-70-to-80).
+  Check both users after initialization and a restart, then run the
+  [MongoDB checks](verify/README.md#mongodb-checks). On this WSL2 host, 8.0 logged
+  recommendations for XFS, the open file limit, swappiness and
+  [transparent huge pages](https://www.mongodb.com/docs/manual/administration/tcmalloc-performance/).
+  We kept the shared WSL2 settings unchanged for the comparison with 7.0.
 - **A new Ubuntu release is a new distribution.** `02_wsl2_setup.sh` reads `lsb_release` to find the
   Microsoft package repository; run the whole setup.
 - **PostGIS on existing volumes.** Back up the stopped PostgreSQL volume first. After starting

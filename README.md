@@ -364,6 +364,22 @@ and 05 use automatic sizing on Windows. The Linux packages suggested in the warn
 not restore automatic sizing on the tested .NET versions. See
 [why AutoSize fails and which alternatives work](VERSIONS.md#importexcel-column-widths-on-linux).
 
+### Switching from MongoDB 7.0 to 8.0
+
+Back up any data you want to keep before starting the updated lab. The first start
+uses a new `mongo8` volume for MongoDB 8.0.40. [mongo-init.js](docker/mongo-init.js)
+creates the two demo users. The service name `mongo`, port 27017 and connection
+settings stay the same. The old `mongo` volume stays on disk. Transfer any custom
+collections separately if you need them in the new lab.
+
+To return to the previous data, stop the lab with `docker compose stop` in the
+`docker` directory in WSL2. In [docker-compose.yaml](docker/docker-compose.yaml),
+change the image back to `mongo:7.0.50`, the mount to `mongo:/data/db` and the
+top-level volume declaration to `mongo: {}`. Keep the same Compose project name
+and start the demo as usual. This reuses the old data as of the switch. Changes
+made on 8.0 stay in `mongo8`. Never start 7.0 against the 8.0 data directory.
+Avoid `down -v` when switching versions because it deletes the declared volumes.
+
 ### Start the demo
 
 Execute `start_demo.ps1` in a non-elevated PowerShell. It starts the containers, waits until the

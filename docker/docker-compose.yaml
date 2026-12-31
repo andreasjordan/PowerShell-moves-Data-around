@@ -74,14 +74,14 @@ services:
 
   mongo:
     # To find latest MongoDB images, see https://hub.docker.com/_/mongo
-    image: mongo:7.0.50
+    image: mongo:8.0.40
     ports:
       - 27017:27017
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
     volumes:
-      - mongo:/data/db
+      - mongo8:/data/db
       - ./mongo-init.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
 
   redpanda:
@@ -136,5 +136,5 @@ volumes:
   sqlserver: {}
   oracle26ai: {}
   postgres: {}
-  mongo: {}
+  mongo8: {}
   redpanda: {}
