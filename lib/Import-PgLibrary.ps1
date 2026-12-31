@@ -14,12 +14,12 @@ function Import-PgLibrary {
     $library = @(
         @{
             Package = 'Npgsql'
-            Version = '10.0.3'
+            Version = '10.0.4'
             LibPath = 'lib\net8.0\Npgsql.dll'
         }
         @{
             Package = 'Microsoft.Extensions.Logging.Abstractions'
-            Version = '10.0.11'
+            Version = '10.0.16'
             LibPath = 'lib\net9.0\Microsoft.Extensions.Logging.Abstractions.dll'
         }
     )

@@ -30,7 +30,7 @@ function Import-KfkLibrary {
     # The version is pinned, so that a fresh clone gets the driver verify/ passed with rather than
     # whatever nuget.org has that day. VERSIONS.md says which newer one there is. One version for
     # both packages, because Confluent.Kafka asks for exactly the librdkafka.redist of its own.
-    $version = '2.15.0'
+    $version = '2.16.0'
     $managedFile = 'Confluent.Kafka.dll'
     $managedPath = 'lib/net8.0/Confluent.Kafka.dll'
     if ($IsWindows) {

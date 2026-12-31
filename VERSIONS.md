@@ -82,9 +82,9 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | Mdbc | `modules.txt`; first install in WSL2, yours on Windows | 7.1.0 in WSL2, 7.0.0 on Windows | 7.1.0 | 7.1.0 | open |
 | Microsoft.PowerShell.ConsoleGuiTools | `modules.txt`; first install in WSL2, yours on Windows | 0.7.7 | 0.7.7 | 0.7.7 | stays: the newest |
 | Oracle.ManagedDataAccess.Core | pinned, `lib/Import-OraLibrary.ps1` | 23.26.401 | 23.26.401 | 23.26.401 | stays: the newest |
-| Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 10.0.3 | 10.0.4 | 11.0.0 | open; 11 needs .NET 10, see below |
-| Microsoft.Extensions.Logging.Abstractions | pinned, `lib/Import-PgLibrary.ps1` | 10.0.11 | 10.0.15 | 11.0.0 | follows Npgsql |
-| Confluent.Kafka with librdkafka.redist | pinned, `lib/Import-KfkLibrary.ps1` | 2.15.0 | 2.15.1 | 2.16.0 | open |
+| Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 10.0.4 | 10.0.4 | 11.0.0 | updated 2026-12-31, stay on 10 for PowerShell 7.6 (see below) |
+| Microsoft.Extensions.Logging.Abstractions | pinned, `lib/Import-PgLibrary.ps1` | 10.0.16 on Windows and in the shop, 11.0.1 in WSL2 | 10.0.16 | 11.0.1 | updated the download to 10.0.16 on 2026-12-31 |
+| Confluent.Kafka with librdkafka.redist | pinned, `lib/Import-KfkLibrary.ps1` | 2.16.0 | 2.16.0 | the same | updated both packages on 2026-12-31 |
 | 7-Zip on Windows | yours; `05_sample_data_setup.ps1` needs it only to unpack a download | 26.06 | 26.06 | 26.06 | stays: the newest |
 | PSScriptAnalyzer | yours; the static check in `AGENTS.md`, not installed by the setup | 1.24.0 | 1.25.0 | 1.25.0 | open |
 
@@ -109,14 +109,21 @@ The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 lik
   photoservice container, which mounts `lib/` read only. To see what a machine has, ask the file:
   `(Get-Item lib/Npgsql.dll).VersionInfo.ProductVersion`. For ODP.NET the release is the fourth field
   of it, `23.1.0.0:20261111:ODPC:23.26.401:…`, because its `FileVersion`, 23.1.0.0, is not the
-  release. The native `librdkafka.dll` and `librdkafka.so` carry no version at all. On the owner's
-  machine on 2026-12-06, all four managed DLLs carried the pinned version.
-- **To move a machine to a new version**, change it in the `Import-*Library` function and delete the
-  old file from `lib/`: the managed DLL, and for Kafka `librdkafka.dll` and `librdkafka.so` as well.
+  release. After importing Kafka, `[Confluent.Kafka.Library]::VersionString` reports the native version.
+  Check `[Microsoft.Extensions.Logging.ILogger].Assembly.Location` too. On 2026-12-31 PowerShell
+  7.7.1 in WSL2 used its own logging assembly, while 7.6.11 on Windows and in the shop used `lib/`.
+- **To update an existing clone**, stop the lab and close sessions that loaded the drivers. Move
+  the old files out of `lib/` (for this update, `Npgsql.dll`, `Microsoft.Extensions.Logging.Abstractions.dll`,
+  `Confluent.Kafka.dll`, `librdkafka.dll` and `librdkafka.so`). Run `03_pwsh_setup.ps1` first as
+  root in WSL2 and then on Windows before starting the shop. The Windows download refreshes the
+  companion DLLs as well. Check the versions in new sessions on both platforms.
 - **ODP.NET:** run the script in `ODP-NET-DEFECT.md` again and bring that page up to date.
   `verify/lib_grid.ps1` checks the CLOB reads and the round trips that `InitialLOBFetchSize` saves.
-- **Npgsql:** 11 ships only `lib\net10.0`, so update `LibPath` with it. Both the shop and the
-  minimum supported PowerShell now run on .NET 10.
+- **Npgsql:** 11 ships only `lib\net10.0`. Changing `LibPath` alone is insufficient. In a separate
+  PowerShell 7.6.11 process on Windows, Npgsql 11.0.0 with Logging.Abstractions and
+  DependencyInjection.Abstractions 11.0.1 required System.Diagnostics.DiagnosticSource 11
+  when opening a connection. Loading that DLL with `Add-Type` failed with `0x80131040`.
+  Recheck assembly loading on the minimum supported PowerShell before moving to 11.
   `Get-LocalTimestamp` in `docker/photoservice-app.ps1` exists because of how
   Npgsql converts a local `DateTime`, and the text `COPY` notes in `lib/README.md` are about this
   driver; the numbers on the sibling's `COPY-TEXT-OR-BINARY.md` come from `measure/`.
