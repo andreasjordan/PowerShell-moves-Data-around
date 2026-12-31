@@ -1,6 +1,5 @@
-# Reproduces the Geodata numbers from AGENTS.md: countries.geojson is 14643643 bytes with 258
-# features, PostGIS converts 258 of 258 with 0 invalid, and Oracle hands all 258 back as WKT with
-# every coordinate that went in.
+# Check the 258 features in countries.geojson and the large geometry used for the Oracle bind.
+# PostGIS converts all 258 with 0 invalid, and Oracle returns every coordinate as WKT.
 #
 # The Oracle read-back was printed and not asserted for as long as the lab ran Express Edition 21c:
 # its SDO_UTIL.TO_WKTGEOMETRY failed with ORA-13199 for a different subset of the same rows in
@@ -75,12 +74,28 @@ try {
     ##########################################################################
 
     $geoJsonPath = '../data/geodata/countries.geojson'
-    $bytes = (Get-Item -Path $geoJsonPath).Length
-    Test-Fact -Name 'countries.geojson is 14643643 bytes' -Ok ($bytes -eq 14643643) -Detail "$bytes bytes"
+    $geoJSON = Get-Content -Path $geoJsonPath -Raw | ConvertFrom-Json
+    Test-Fact -Name 'countries.geojson is a FeatureCollection' -Ok ($geoJSON.type -ceq 'FeatureCollection') -Detail $geoJSON.type
 
-    $geoJSON = Get-Content -Path $geoJsonPath | ConvertFrom-Json
     $features = @($geoJSON.features)
     Test-Fact -Name 'countries.geojson holds 258 features, the whole world and not only the EU' -Ok ($features.Count -eq 258) -Detail "$($features.Count) features"
+
+    $names = @($features.properties.name |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Sort-Object -Unique)
+    Test-Fact -Name 'all 258 features have distinct names' -Ok ($names.Count -eq 258) -Detail "$($names.Count) distinct names"
+
+    $incomplete = @($features | Where-Object {
+        $_.type -cne 'Feature' -or
+        $_.geometry.type -cnotin 'Polygon', 'MultiPolygon' -or
+        -not $_.geometry.coordinates.Count
+    })
+    Test-Fact -Name 'every feature has a polygon geometry with coordinates' -Ok ($incomplete.Count -eq 0) -Detail "$($incomplete.Count) incomplete features"
+
+    # Keep the large Oracle bind in the demo even when the source file changes.
+    $canada = $features | Where-Object { $_.properties.name -eq 'Canada' }
+    $canadaJson = ConvertTo-Json -InputObject $canada.geometry -Depth 4 -Compress
+    Test-Fact -Name 'Canada has a geometry larger than one million characters' -Ok ($canadaJson.Length -gt 1000000) -Detail "$($canadaJson.Length) characters"
 
     ##########################################################################
     # PostGIS: 258 of 258, 0 invalid

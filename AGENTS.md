@@ -276,9 +276,8 @@ about 15 MB from three sites, most of it `countries.geojson`.
   `C:\Program Files\7-Zip\7z.exe`, which the script calls by its short path because it is not on the
   PATH. When the data is already there, every download is skipped and neither is reached.
 
-`countries.geojson` should be about **14.6 MB / 258 features**, which is the quickest way to confirm the
-file by hand. It is the whole world and not only the EU; the filter that would reduce it is commented
-out in `05` on purpose.
+`countries.geojson` covers the world and usually takes about 14.6 MB. The download can change size.
+Use `verify/03_geodata.ps1` to check the features and the large geometry used for the Oracle bind.
 
 ## Repository map
 
@@ -578,7 +577,7 @@ about ODP.NET, and the sibling's `DIFFERENCES.md` says why it has no counterpart
 | `Users.xml` | 12220 rows; **12179** carry real milliseconds in `LastAccessDate`, while **all 12220** `CreationDate` values end in `.000` — which is why that column alone proves nothing |
 | StackExchange import | 0 of 12220 differ on either timestamp column, on SQL Server, PostgreSQL and Oracle, **with no tolerance** |
 | Timesheets | **94** rows from the three `Department*.xlsx`, 3 departments, 4 people |
-| `countries.geojson` | 14643643 bytes, **258** features; PostGIS converts 258/258 with 0 invalid |
+| `countries.geojson` | A FeatureCollection of **258** distinctly named features with Polygon or MultiPolygon coordinates. Canada's geometry exceeds **1,000,000 characters** as compact JSON. PostGIS converts 258/258 with 0 invalid. |
 | Oracle `TO_WKTGEOMETRY` | **258 of 258** come back as WKT, and all **1096944** numbers in them equal the numbers that were sent. On Express Edition 21c the same call failed with `ORA-13199` for 8 to 77 of the rows, a different set in every session; the sibling's `DIFFERENCES.md` has that investigation. If a failure count ever shows up again, ask first which image is running |
 | A CLOB of 1988894 characters, read through `Invoke-OraQuery` | **0 of 60** reads differ after a `Write-OraTable` or an `Import-OraTable`, and **0 of 60** after a query that failed. Without the column mappings in those two functions it was 29 and 30 of 60, without the collection in `Invoke-OraQuery` 23 and 24 of 60 — same length every time, different content. The garbage collector ran 17 to 22 times during the first 60 reads, which is the precondition of both numbers |
 | 200 small CLOBs, read from Oracle | **2, 2 and 3** round trips through `Get-OraDataReader`, `Read-OraQuery` and `Export-OraTable`, and **202** through a command of the driver that is left alone, which is the precondition of the three. Without `InitialLOBFetchSize = -1` the three functions took 202, 202 and 203. For the 12220 rows of `Users` it is 84 against 5542 |

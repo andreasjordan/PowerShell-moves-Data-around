@@ -57,11 +57,17 @@ more than five minutes, and the whole run took 913 seconds. Without it the run t
 | --- | --- | --- |
 | `01_timesheets.ps1` | 94 rows from three `Department*.xlsx`, 3 departments, 4 people | Seconds. SQL Server only. |
 | `02_stackexchange.ps1` | `Users.xml` 12220 rows, 12179 with real milliseconds, 0 of 12220 differing on either timestamp column on all three providers with no tolerance | About a minute. Also covers `-ColumnMap` through Badges. |
-| `03_geodata.ps1` | `countries.geojson` 14643643 bytes / 258 features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. |
+| `03_geodata.ps1` | 258 distinctly named features, PostGIS 258/258 with 0 invalid, Oracle 258/258 back as WKT with every coordinate equal to what was sent | About a minute. Includes a large Oracle bind for Canada. |
 | `04_photoservice.ps1` | 24 images, 43.5 MB, byte-identical by MD5 and length; the transfer's first pass carrying the backlog | Needs the shop running. |
 | `05_projectstatus.ps1` | 9 rows → 8 after the heading → 4 rejected for 4 named reasons → 5 land after the colour retry → 3 handed back | Seconds. The only fully deterministic scenario. |
 | `06_eventstreaming.ps1` | The five `Kfk` functions, `auto.offset.reset` three ways, one application generation on the topic, whole-millisecond timestamps, and the replay compared to PostgreSQL column by column | **Stops and starts the shop** — see below. |
 | `lib_grid.ps1` | The `lib/` functions no scenario reaches: `Read-*Query`, `Export-*Table`, `Get-*TableInformation` and `Remove-MdbCollection`. Also a decimal point under de-DE, a `Double` on its way into a `DECIMAL` column, the data reader a `Write-*Table` was handed, closed on every way out, the file an `Import-*Table` gives up on, closed as well, a caller's objects that have the names a `catch` or `finally` block disposes, left open, how PostgreSQL takes the end of a row in a `COPY`, the round trips Oracle needs for 200 CLOBs, and a two million character CLOB read from Oracle after a bulk load and after a query that failed | **Not numbered**, and not a scenario — see below. About half a minute. Builds its own five-row fixture. |
+
+**Geodata.** The source can change formatting between downloads. The check reads `countries.geojson`
+as a GeoJSON FeatureCollection and expects 258 Features with 258 distinct, nonblank names. Each
+geometry must be a Polygon or MultiPolygon with a nonempty coordinates array. A different set of
+258 distinct names can still pass. Canada's geometry must exceed 1,000,000 characters when serialized
+with `ConvertTo-Json -Depth 4 -Compress` so the demo still sends a large parameter to Oracle.
 
 **`lib_grid.ps1` is the one file here that is not a scenario, and the missing number says so.** Every
 other script pairs with a `demo/NN_<name>.ps1`; a `07_` would promise a seventh demo that does not
