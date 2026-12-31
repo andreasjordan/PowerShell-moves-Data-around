@@ -14,8 +14,10 @@
 # checked - milliseconds, NULLs, non-ASCII text, a decimal point - have to be present on purpose.
 # Five rows is enough and it costs no time.
 #
-# Nine traps this script exists to keep caught:
+# Ten traps this script exists to keep caught:
 #
+# - Loading Npgsql twice into separate contexts creates incompatible types with identical names.
+#   Re-import it after opening the connection, then use that same connection for the fixture.
 # - A Double is not the number it prints as. On PowerShell 7.7, which runs on .NET 11, the Double
 #   12.34 converts to the Decimal 12.339999999999999857891452848; on Windows PowerShell 5.1 it converts
 #   to 12.34. A JSON number is a Double, and so is everything ODP.NET reads out of a NUMBER(10,2). So
@@ -134,6 +136,25 @@ function Compare-ToFixture {
 Push-Location -Path $PSScriptRoot/../demo
 try {
     . ./init_stackexchange.ps1 *> $null
+    $driver = $stackexchange.PgConnection.GetType().Assembly
+    $context = [Runtime.Loader.AssemblyLoadContext]::GetLoadContext($driver)
+    Test-Fact -Name 'PostgreSQL: the live connection belongs to an isolated Npgsql 11' -Ok (
+        $driver.GetName().Version.Major -eq 11 -and $context -ne [Runtime.Loader.AssemblyLoadContext]::Default
+    ) -Detail "$($driver.FullName) in $($context.Name)"
+    foreach ($name in 'System.Diagnostics.DiagnosticSource', 'Microsoft.Extensions.Logging.Abstractions', 'Microsoft.Extensions.DependencyInjection.Abstractions') {
+        $dependency = @($context.Assemblies | Where-Object { $_.GetName().Name -eq $name })
+        Test-Fact -Name "PostgreSQL: private $name 11" -Ok (
+            $dependency.Count -eq 1 -and $dependency[0].GetName().Version.Major -eq 11
+        ) -Detail "$($dependency.FullName)"
+    }
+
+    Import-PgLibrary -EnableException
+    Import-PgLibrary -Path $context.Assemblies.Location -EnableException
+    $drivers = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'Npgsql' })
+    Test-Fact -Name 'PostgreSQL: directory and explicit paths reuse the same driver' -Ok (
+        $drivers.Count -eq 1 -and $drivers[0] -eq $driver -and [Npgsql.NpgsqlCommand].Assembly -eq $driver
+    ) -Detail "$($drivers.Count) Npgsql assemblies"
+
     $PSDefaultParameterValues = @{
         '*-Sql*:EnableException' = $true
         '*-Ora*:EnableException' = $true

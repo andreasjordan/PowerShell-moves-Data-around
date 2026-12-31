@@ -1,48 +1,84 @@
 function Import-PgLibrary {
     [CmdletBinding()]
     param (
-        [string[]]$Path = $PSScriptRoot,
+        [string[]]$Path = "$PSScriptRoot/Npgsql11",
         [switch]$EnableException
     )
 
     Write-PSFMessage -Level Verbose -Message "Importing library from path: $($Path -join ', ')"
 
-    # The versions are pinned, so that a fresh clone gets the driver verify/ passed with rather than
-    # whatever nuget.org has that day. VERSIONS.md says which newer one there is. A new major can
-    # also drop the folder that LibPath names. Npgsql 11 ships only lib\net10.0, so an upgrade
-    # needs a matching LibPath even though PowerShell 7.6 already runs on .NET 10.
-    $library = @(
-        @{
-            Package = 'Npgsql'
-            Version = '10.0.4'
-            LibPath = 'lib\net8.0\Npgsql.dll'
-        }
-        @{
-            Package = 'Microsoft.Extensions.Logging.Abstractions'
-            Version = '10.0.16'
-            LibPath = 'lib\net9.0\Microsoft.Extensions.Logging.Abstractions.dll'
-        }
-    )
+    # Keep the new set separate from Npgsql 10 and Logging 10 in an existing clone.
+    # All four packages ship a lib/net10.0 asset. The shop mounts the directory read only.
+    $packages = [ordered]@{
+        'System.Diagnostics.DiagnosticSource'                   = '11.0.1'
+        'Microsoft.Extensions.DependencyInjection.Abstractions' = '11.0.1'
+        'Microsoft.Extensions.Logging.Abstractions'             = '11.0.1'
+        'Npgsql'                                               = '11.0.0'
+    }
 
     try {
+        $files = [ordered]@{}
         if ($Path -match '\.dll$') {
-            Add-Type -Path ($Path -match '\.dll$')
+            # Explicit paths supply the complete set, in any order, without a download.
+            foreach ($file in ($Path -match '\.dll$')) {
+                $fullPath = (Get-Item -LiteralPath $file -ErrorAction Stop).FullName
+                $name = [Reflection.AssemblyName]::GetAssemblyName($fullPath).Name
+                $files.Add($name, $fullPath)
+            }
+            if (-not $files.Contains('Npgsql')) {
+                throw 'Include Npgsql.dll in the list of driver files.'
+            }
         } else {
-            foreach ($lib in $library) {
-                $libPath = "$($Path[0])\$($lib.LibPath -replace '^.*\\([^\\]+)$', '$1')"
-                if (-not (Test-Path -Path $libPath)) {
-                    Write-PSFMessage -Level Verbose -Message "Nuget package '$($lib.Package)' has to be downloaded"
-                    $tmpFile = (New-TemporaryFile).FullName
-                    $tmpFolder = $tmpFile -replace '.{4}$'
-                    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/$($lib.Package)/$($lib.Version)" -OutFile $tmpFile -UseBasicParsing
-                    Expand-Archive -Path $tmpFile -DestinationPath $tmpFolder
-                    Move-Item -Path "$tmpFolder\$($lib.LibPath)" -Destination $libPath
-                    Remove-Item -Path $tmpFile
-                    Remove-Item -Path $tmpFolder -Recurse -Force
+            if (-not (Test-Path -LiteralPath $Path[0] -PathType Container)) {
+                $null = New-Item -ItemType Directory -Path $Path[0] -ErrorAction Stop
+            }
+            $directory = (Get-Item -LiteralPath $Path[0] -ErrorAction Stop).FullName
+            foreach ($name in $packages.Keys) {
+                $file = Join-Path $directory "$name.dll"
+                $version = $packages[$name]
+                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                    Write-PSFMessage -Level Verbose -Message "Downloading $name $version from NuGet"
+                    $temp = [IO.Directory]::CreateTempSubdirectory()
+                    try {
+                        $uri = "https://www.nuget.org/api/v2/package/$name/$version"
+                        $archive = Join-Path $temp.FullName 'package.zip'
+                        Invoke-WebRequest -Uri $uri -OutFile $archive -ErrorAction Stop
+                        Expand-Archive -LiteralPath $archive -DestinationPath $temp.FullName -ErrorAction Stop
+                        Move-Item -LiteralPath "$($temp.FullName)/lib/net10.0/$name.dll" -Destination $file -ErrorAction Stop
+                    } finally {
+                        $temp.Delete($true)
+                    }
                 }
-                Add-Type -Path $libPath
+                $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductVersion -split '\+'
+                if ($actual[0] -ne $version) {
+                    throw "Expected $name $version in '$file'. Move the old file aside and rerun 03_pwsh_setup.ps1."
+                }
+                $files[$name] = $file
             }
         }
+
+        # Dot-sourcing the functions again must not create another set of Npgsql types.
+        # Even two copies of the same version in different contexts cannot exchange commands.
+        $loaded = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'Npgsql' })
+        if ($loaded.Count) {
+            $context = [Runtime.Loader.AssemblyLoadContext]::GetLoadContext($loaded[0])
+            if ($loaded.Count -ne 1 -or $context.Name -ne 'Import-PgLibrary' -or
+                (Compare-Object -ReferenceObject @($files.Values) -DifferenceObject @($context.Assemblies.Location) -CaseSensitive:(-not $IsWindows))) {
+                throw 'A different Npgsql driver is already loaded. Start a new PowerShell session before importing this driver.'
+            }
+            return
+        }
+
+        # PowerShell 7.6 reserves DiagnosticSource 10 in the default context. Load the
+        # dependencies first in a private context, then expose only Npgsql to PowerShell.
+        $context = [Runtime.Loader.AssemblyLoadContext]::new('Import-PgLibrary')
+        foreach ($name in $files.Keys) {
+            if ($name -ne 'Npgsql') {
+                $null = $context.LoadFromAssemblyPath($files[$name])
+            }
+        }
+        $driver = $context.LoadFromAssemblyPath($files['Npgsql'])
+        Import-Module -Assembly $driver -ErrorAction Stop
     } catch {
         Stop-PSFFunction -Message "Import failed: $($_.Exception.Message)" -Target $Path -EnableException $EnableException
     }

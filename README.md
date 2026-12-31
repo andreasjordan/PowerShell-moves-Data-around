@@ -299,6 +299,16 @@ Get-ChildItem -Path $PWD\PowerShell-moves-Data-around -Filter *.ps1 -Recurse | U
 
 ### Start the installation
 
+**Updating a clone that used Npgsql 10?** Stop the lab and open a fresh PowerShell 7.6 or
+later in the repository root. Run the two driver steps before starting the shop again.
+They populate [`lib/Npgsql11/`](lib/README.md#loading-npgsql-11) without replacing the old DLLs.
+
+```powershell
+wsl --cd $PWD.Path --user root pwsh -NoProfile -File ./03_pwsh_setup.ps1
+if ($LASTEXITCODE -ne 0) { throw 'WSL2 driver setup failed' }
+./03_pwsh_setup.ps1
+```
+
 To run all setup steps, simply execute `01_setup.ps1` in a non-elevated PowerShell 7. It shells into
 WSL2 for most of them, and finishes on the Windows side:
 

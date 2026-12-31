@@ -1,5 +1,6 @@
 .claude/settings.local.json
 lib/*.dll
+lib/Npgsql11/*.dll
 # Kafka's native library, downloaded by Import-KfkLibrary. Windows and Linux both put their build
 # here, so this directory holds a .so as well as the .dll - never commit either.
 lib/*.so

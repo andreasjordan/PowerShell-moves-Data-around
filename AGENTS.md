@@ -247,16 +247,14 @@ is found at its next refresh.
 The ADO.NET drivers are not in that list: `Import-OraLibrary`, `Import-PgLibrary` and
 `Import-KfkLibrary` download `Oracle.ManagedDataAccess.dll`, `Npgsql.dll` and `Confluent.Kafka.dll`
 plus its native `librdkafka` from nuget.org into `lib/`, **each in the version the function names**.
-Unpinned, every fresh setup has been left without the PostgreSQL driver since 2026-11-10, when
-Microsoft.Extensions.Logging.Abstractions 11 dropped the `lib\net9.0` folder `Import-PgLibrary` takes
-it from, and Npgsql 11 dropped `lib\net8.0` ten days later. The setup printed a warning and went on,
-and every machine that already had the DLLs worked on, because a driver is downloaded only when it is
-missing. `03_pwsh_setup.ps1` calls the three with `-EnableException` since, so a failed download
-stops the setup. So moving to a new version means changing it in the function and deleting the old file from
-`lib/`; `VERSIONS.md` says what to check before. **A pin therefore reaches a fresh clone only**, and a
-machine that has the file keeps its version. That is decided, not an oversight: do not make
-`Import-*Library` replace a file of another version. `VERSIONS.md` says why, and how to see what a
-machine has.
+The unpinned setup broke when packages dropped the target frameworks it used. Keep the package
+versions and asset paths in sync. `03_pwsh_setup.ps1` calls all three imports with `-EnableException`
+so a failed download stops setup. Download missing files only. Do not overwrite an existing DLL.
+
+`Import-PgLibrary` checks the four files under `lib/Npgsql11/` and loads them in one private
+`AssemblyLoadContext`. PowerShell 7.6 reserves DiagnosticSource 10 in the default context.
+Keep the repeated-import checks in `verify/lib_grid.ps1` and test in a fresh process on both
+hosts and in the shop. See [Loading Npgsql 11](lib/README.md#loading-npgsql-11).
 
 `03_pwsh_setup.ps1` calls all three, on both sides, **before `04_docker_compose.sh` starts anything** —
 the photoservice container mounts `lib/` read only, so it can load a driver but never download one.

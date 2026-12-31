@@ -15,7 +15,7 @@ the shop.
 
 | Repository | Full run on Windows | Additional checks in WSL2 |
 | --- | --- | --- |
-| PowerShell | 7.6.11 · 234/234 | 7.7.1 · 125/125 in `lib_grid.ps1` |
+| PowerShell | 7.6.11 · 239/239 | 7.7.1 · 205/205 in scenarios 01–05 and `lib_grid.ps1` |
 | Python | 3.15.3 · 194/194 | 3.14.11 · 160/160 in scenarios 01–05 and `lib_grid.py` |
 
 Both connection checks passed on Windows and in WSL2. The counts cover the verification
@@ -106,8 +106,10 @@ The shop uses only the subset listed below. The host checks and static analysis 
 | Mdbc | `modules.txt`; first install in WSL2, yours on Windows | 7.1.0 | 7.1.0 | the same | keep the same version on both hosts and in the shop |
 | Microsoft.PowerShell.ConsoleGuiTools | `modules.txt`; first install in WSL2, yours on Windows | 0.7.7 | 0.7.7 | 0.7.7 | stays: the newest |
 | Oracle.ManagedDataAccess.Core | pinned, `lib/Import-OraLibrary.ps1` | 23.26.401 | 23.26.401 | 23.26.401 | stays: the newest |
-| Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 10.0.4 | 10.0.4 | 11.0.0 | updated 2026-12-31, stay on 10 for PowerShell 7.6 (see below) |
-| Microsoft.Extensions.Logging.Abstractions | pinned, `lib/Import-PgLibrary.ps1` | 10.0.16 on Windows and in the shop, 11.0.1 in WSL2 | 10.0.16 | 11.0.1 | updated the download to 10.0.16 on 2026-12-31 |
+| Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 11.0.0 | 11.0.0 | the same | use a [private load context](lib/README.md#loading-npgsql-11) on all three platforms |
+| Microsoft.Extensions.Logging.Abstractions | pinned for Npgsql | 11.0.1 | 11.0.1 | the same | load alongside Npgsql |
+| Microsoft.Extensions.DependencyInjection.Abstractions | pinned for Npgsql | 11.0.1 | 11.0.1 | the same | load alongside Npgsql |
+| System.Diagnostics.DiagnosticSource | pinned for Npgsql | 11.0.1 | 11.0.1 | the same | keep the host's copy in its default context |
 | Confluent.Kafka with librdkafka.redist | pinned, `lib/Import-KfkLibrary.ps1` | 2.16.0 | 2.16.0 | the same | updated both packages on 2026-12-31 |
 | 7-Zip on Windows | yours; `05_sample_data_setup.ps1` needs it only to unpack a download | 26.07 | 26.07 | the same | checked sample extraction |
 | PSScriptAnalyzer | yours; the static check in `AGENTS.md`, not installed by the setup | 1.25.0 | 1.25.0 | the same | no findings with the repository settings |
@@ -115,13 +117,16 @@ The shop uses only the subset listed below. The host checks and static analysis 
 ### What the shop loaded
 
 The shop imported PSFramework 1.15.479 and Mdbc 7.1.0 from WSL2. Its read-only `lib/` mount
-provided Npgsql 10.0.4, Logging.Abstractions 10.0.16, Confluent.Kafka 2.16.0 and native
-librdkafka 2.16.0. The running shop's `/proc/1/maps` confirmed the paths of all four libraries.
+provided Npgsql 11.0.0 and the three 11.0.1 dependencies listed above. The running shop's
+`/proc/1/maps` confirmed all four paths under `/PhotoService/lib/Npgsql11/`.
+The Kafka client and native librdkafka remain at 2.16.0.
+
+The Npgsql 11 run included five new checks in `verify/lib_grid.ps1` on each host. Separate
+Windows processes verified that explicit paths still worked with Npgsql 10.0.4 and that
+the new import rejected a switch from an already loaded 10 to 11 in the same process.
 
 ### Open checks
 
-- **Npgsql 11** remains blocked on the minimum supported PowerShell. The isolated test below
-  failed before the query ran. The verification counts above are for Npgsql 10.0.4.
 - **ImportExcel on Ubuntu** warned that automatic column sizing was unavailable. In a separate
   `Export-Excel -AutoSize` check, the short and long columns reopened at widths 9.14 and 39.24
   on Windows and 9.14 and 9.14 in WSL2. The long cell retained its text on both systems.
@@ -138,29 +143,24 @@ librdkafka 2.16.0. The running shop's `/proc/1/maps` confirmed the paths of all 
   [PowerShell release assets](https://github.com/PowerShell/PowerShell/releases/tag/v7.6.11).
   Rebuild the image with `docker compose build photoservice` in the WSL2 `docker/` directory.
   Check that the shop loads the WSL2 modules and the drivers in `lib/`, including native librdkafka.
-- **A pin reaches a fresh clone, not a machine that has the file.** A pinned driver is downloaded
-  only when its file is missing, so a machine that was set up before a pin changed keeps the version
-  it has, and nothing says so. That is decided (2026-12-06), not overlooked: replacing a file of
-  another version would need a version parser per package, would fail on a DLL that is already loaded
-  on Windows - it can be neither deleted nor overwritten then - and could not be done at all by the
-  photoservice container, which mounts `lib/` read only. To see what a machine has, ask the file:
-  `(Get-Item lib/Npgsql.dll).VersionInfo.ProductVersion`. For ODP.NET the release is the fourth field
+- **Existing files.** The import functions download missing files. They leave existing files
+  in place because Windows can lock loaded DLLs and the shop mounts `lib/` read only.
+  The directory import checks the four PostgreSQL package versions before loading them.
+  To check the Npgsql package, use `(Get-Item lib/Npgsql11/Npgsql.dll).VersionInfo.ProductVersion`.
+  For ODP.NET the release is the fourth field
   of it, `23.1.0.0:20261111:ODPC:23.26.401:…`, because its `FileVersion`, 23.1.0.0, is not the
   release. After importing Kafka, `[Confluent.Kafka.Library]::VersionString` reports the native version.
-  Check `[Microsoft.Extensions.Logging.ILogger].Assembly.Location` too. On 2026-12-31 PowerShell
-  7.7.1 in WSL2 used its own logging assembly, while 7.6.11 on Windows and in the shop used `lib/`.
-- **To update an existing clone**, stop the lab and close sessions that loaded the drivers. Move
-  the old files out of `lib/` (for this update, `Npgsql.dll`, `Microsoft.Extensions.Logging.Abstractions.dll`,
-  `Confluent.Kafka.dll`, `librdkafka.dll` and `librdkafka.so`). Run `03_pwsh_setup.ps1` first as
+- **To update an existing clone**, stop the lab and close sessions that loaded the drivers.
+  The move from Npgsql 10 to 11 uses a new directory. Leave the old files in `lib/`.
+  For later updates within the same directory, move the outdated files aside first.
+  For Kafka, include both `librdkafka.dll` and `librdkafka.so`. Run `03_pwsh_setup.ps1` first as
   root in WSL2 and then on Windows before starting the shop. The Windows download refreshes the
   companion DLLs as well. Check the versions in new sessions on both platforms.
 - **ODP.NET:** run the script in `ODP-NET-DEFECT.md` again and bring that page up to date.
   `verify/lib_grid.ps1` checks the CLOB reads and the round trips that `InitialLOBFetchSize` saves.
-- **Npgsql:** 11 ships only `lib\net10.0`. Changing `LibPath` alone is insufficient. In a separate
-  PowerShell 7.6.11 process on Windows, Npgsql 11.0.0 with Logging.Abstractions and
-  DependencyInjection.Abstractions 11.0.1 required System.Diagnostics.DiagnosticSource 11
-  when opening a connection. Loading that DLL with `Add-Type` failed with `0x80131040`.
-  Recheck assembly loading on the minimum supported PowerShell before moving to 11.
+- **Npgsql:** check the `lib/net10.0` assets and inspect the assemblies in the driver's own
+  context as shown in [lib/README.md](lib/README.md#loading-npgsql-11). Package version
+  11.0.1 has assembly version 11.0.0.0. A host type lookup can return a different copy.
   `Get-LocalTimestamp` in `docker/photoservice-app.ps1` exists because of how
   Npgsql converts a local `DateTime`, and the text `COPY` notes in `lib/README.md` are about this
   driver; the numbers on the sibling's `COPY-TEXT-OR-BINARY.md` come from `measure/`.

@@ -69,6 +69,11 @@ geometry must be a Polygon or MultiPolygon with a nonempty coordinates array. A 
 258 distinct names can still pass. Canada's geometry must exceed 1,000,000 characters when serialized
 with `ConvertTo-Json -Depth 4 -Compress` so the demo still sends a large parameter to Oracle.
 
+`lib_grid.ps1` also checks the load context of the live PostgreSQL connection. It looks for
+Npgsql 11 and its three private dependencies, repeats the directory and explicit DLL imports,
+then uses the original connection for the fixture. A second driver instance would give the
+connection and command incompatible types.
+
 **`lib_grid.ps1` is the one file here that is not a scenario, and the missing number says so.** Every
 other script pairs with a `demo/NN_<name>.ps1`; a `07_` would promise a seventh demo that does not
 exist. `Invoke-Verify.ps1` therefore names it explicitly instead of globbing it, and it runs last. The

@@ -275,6 +275,42 @@ acknowledgement, because the caller's next message would otherwise simply recrea
 | `Remove-MioFile` | Delete an object. |
 | `Import-OraLibrary` / `Import-PgLibrary` / `Import-KfkLibrary` | Download the driver from nuget.org into `lib/`, in the version the function names, and load it. |
 
+### Loading Npgsql 11
+
+`Import-PgLibrary` downloads four `net10.0` assemblies to `lib/Npgsql11/`. An existing clone
+can keep its Npgsql 10 files in `lib/`. Stop the shop, run `03_pwsh_setup.ps1` in WSL2 and on
+Windows, then start the lab in a fresh session. The shop reads the same files through its
+read-only mount.
+
+PowerShell 7.6 runs on .NET 10. Its default load context gives the host's DiagnosticSource 10
+[precedence over a DLL path](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/default-probing#managed-assembly-default-probing).
+Even before that assembly has loaded, `Add-Type` can fail with `0x80131040` for DiagnosticSource
+11. Npgsql 11 references version 11 when it builds tracing options for the first connection.
+
+The function loads DiagnosticSource, DependencyInjection.Abstractions and Logging.Abstractions
+into one private `AssemblyLoadContext`, followed by Npgsql. `Import-Module -Assembly` makes
+types such as `[Npgsql.NpgsqlConnection]` available to the scripts. The host keeps its own
+libraries. The shop and both hosts use the same loading sequence.
+
+To supply the files yourself, pass all four DLL paths in any order. This skips the download.
+For example, from the repository root after setup and with PSFramework imported:
+
+```powershell
+. ./lib/Import-PgLibrary.ps1
+$files = (Get-ChildItem ./lib/Npgsql11/*.dll).FullName
+Import-PgLibrary -Path $files -EnableException
+$driver = [Npgsql.NpgsqlConnection].Assembly
+$context = [Runtime.Loader.AssemblyLoadContext]::GetLoadContext($driver)
+$context.Assemblies | Select-Object FullName, Location
+```
+
+Passing a directory instead selects the download destination. Repeating an import with the
+same files reuses the loaded driver. Start a fresh PowerShell process to switch drivers or
+clones. Two copies of `NpgsqlCommand` in different contexts are different types, even when
+their names and versions match.
+
+### Loading Kafka
+
 `Import-KfkLibrary` is the odd one of the three, because Kafka is the first driver here that is not
 pure .NET. It fetches **two** packages — `Confluent.Kafka` for the managed wrapper and
 `librdkafka.redist` for the native library underneath — and the native one has to end up in the same
