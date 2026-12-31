@@ -44,7 +44,7 @@ services:
 
   postgres:
     # To find latest PostGIS images, see https://hub.docker.com/r/postgis/postgis
-    image: postgis/postgis:18-3.6
+    image: postgis/postgis:18-3.7
     ports:
       - 5432:5432
     environment:
@@ -58,7 +58,7 @@ services:
 
   pgadmin:
     # To find latest pgAdmin images, see https://hub.docker.com/r/dpage/pgadmin4
-    image: dpage/pgadmin4:9.15.0
+    image: dpage/pgadmin4:9.20.0
     ports:
       - 5050:80
     environment:
@@ -74,7 +74,7 @@ services:
 
   mongo:
     # To find latest MongoDB images, see https://hub.docker.com/_/mongo
-    image: mongo:7.0.34
+    image: mongo:7.0.50
     ports:
       - 27017:27017
     environment:
@@ -88,7 +88,7 @@ services:
     # To find latest Redpanda images, see https://docs.redpanda.com/current/get-started/quick-start/
     # Redpanda speaks the Kafka protocol, so every client and every word in the demo is Kafka.
     # It is one container with no JVM, which matters next to the five that are already here.
-    image: docker.redpanda.com/redpandadata/redpanda:v26.2.1
+    image: docker.redpanda.com/redpandadata/redpanda:v26.3.2
     ports:
       - 19092:19092
       - 19644:9644
@@ -112,7 +112,7 @@ services:
   redpanda-console:
     # Somewhere to look at the topic while talking about it, the way pgAdmin is there for
     # PostgreSQL. To find latest images, see https://hub.docker.com/r/redpandadata/console
-    image: docker.redpanda.com/redpandadata/console:v3.9.0
+    image: docker.redpanda.com/redpandadata/console:v3.15.0
     ports:
       - 8080:8080
     environment:

@@ -16,7 +16,7 @@ that side *Tested* means installed; the setup's `06_test_connections` checks it 
   Everything else floats, and the entry says how: **with apt** moves on every run of the setup,
   **first install** takes the newest on the day it is installed and then stays, **yours** is whatever
   the machine has. A fresh clone gets a floating version that nobody has tested.
-- **Tested** is what was installed on the day above, with the side named where the sides differ.
+- **Tested** is what was installed on the date above unless the row gives a later date.
 - **Newest in line** keeps the major version — a patch or a CU, usually cheap. **Newest** is the newest
   release there is, which is what an upgrade weekend is for.
 - **Decision** is *stays* with the reason, *update*, or *open* while nobody has decided. Where a
@@ -36,11 +36,11 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | 7-Zip in WSL2 | with apt, `02_wsl2_setup.sh` | 23.01 | 23.01 | 26.06 | follows Ubuntu, which ships 23.01 |
 | SQL Server | pinned, `2025-CU11-GDR1-ubuntu-24.04` | 17.0.5075.4, CU11 + GDR | 17.0.5075.4 | the same | updated 2026-12-31 ([KB5133577](https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2025/build-versions)) |
 | Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
-| PostgreSQL with PostGIS | pinned to the major, `postgis/postgis:18-3.6`; the patch moves when the image is pulled again | PostgreSQL 18.4, PostGIS 3.6.4 | PostgreSQL 18.7; PostGIS 3.7 as `18-3.7` | PostgreSQL 19.0, as `19-3.7` | open |
-| pgAdmin | pinned, `9.15.0` | 9.15.0 | 9.19.0 | 9.19.0 | open |
-| MongoDB | pinned, `7.0.34` | 7.0.34 | 7.0.48 | 9.0.8 | open; 7.0 is supported until 2027-08-31 |
-| Redpanda | pinned, `v26.2.1` | 26.2.1 | 26.2.8 | 26.3.1 | open |
-| Redpanda Console | pinned, `v3.9.0` | 3.9.0 | 3.15.0 | 3.15.0 | open |
+| PostgreSQL with PostGIS | `postgis/postgis:18-3.7` pins both release lines, patch versions float | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 19.0, as `19-3.7` | stay on PostgreSQL 18, updated 2026-12-31 |
+| pgAdmin | pinned, `9.20.0` | 9.20.0 | 9.20.0 | the same | updated 2026-12-31 |
+| MongoDB | pinned, `7.0.50` | 7.0.50 | 7.0.50 | 9.0.9 | updated 2026-12-31 within 7.0, supported until 2027-08-31 |
+| Redpanda | pinned, `v26.3.2` | 26.3.2 | 26.3.2 | the same | updated 2026-12-31 |
+| Redpanda Console | pinned, `v3.15.0` | 3.15.0 | 3.15.0 | the same | updated 2026-12-31 |
 
 ### Before changing the infrastructure
 
@@ -53,6 +53,17 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
   `docker compose down -v` takes unsaved state with it, so ask first.
 - **A new Ubuntu release is a new distribution.** `02_wsl2_setup.sh` reads `lsb_release` to find the
   Microsoft package repository; run the whole setup.
+- **PostGIS on existing volumes.** Back up the stopped PostgreSQL volume first. After starting
+  `18-3.7`, connect as `postgres` to each database with PostGIS installed (here `postgres`,
+  `template_postgis`, `geodata` and `photoservice`). Run
+  [`SELECT postgis_extensions_upgrade();`](https://postgis.net/docs/manual-3.7/PostGIS_Extensions_Upgrade.html)
+  once per database and check `SELECT postgis_full_version();` for pending upgrades.
+  The image no longer includes the [Tiger geocoder](https://www.postgis.net/2026/06/PostGIS-Tiger-Geocoder-2025.1/).
+  We left its existing 3.6.4 objects in `postgres` and `template_postgis`. The lab does not use them.
+- **Redpanda.** Check the [upgrade path](https://docs.redpanda.com/streaming/current/upgrade/rolling-upgrade/)
+  before switching images. The move from 26.2.1 to 26.3.2 spans one feature release.
+  Back up the stopped broker volume first. Once the upgrade is finalized, switching the tag
+  back cannot roll back the data.
 - **Oracle:** `verify/03_geodata` asserts that all 258 geometries come back as WKT, which is the number
   that failed on Express Edition 21c. `DIFFERENCES.md` in the Python repository has the length limits
   of a bind parameter measured on 26ai, and those are the numbers to measure again.
