@@ -125,12 +125,49 @@ The Npgsql 11 run included five new checks in `verify/lib_grid.ps1` on each host
 Windows processes verified that explicit paths still worked with Npgsql 10.0.4 and that
 the new import rejected a switch from an already loaded 10 to 11 in the same process.
 
-### Open checks
+### ImportExcel column widths on Linux
 
-- **ImportExcel on Ubuntu** warned that automatic column sizing was unavailable. In a separate
-  `Export-Excel -AutoSize` check, the short and long columns reopened at widths 9.14 and 39.24
-  on Windows and 9.14 and 9.14 in WSL2. The long cell retained its text on both systems.
-  Demos 01 and 05 use this feature on Windows. Revisit sizing if those exports move to Linux.
+**Keep the current setup.** [The sample data script](05_sample_data_setup.ps1) sets each
+column's `Width` explicitly in WSL2. [Timesheets](demo/01_timesheets.ps1) and
+[ProjectStatus](demo/05_projectstatus.ps1) use `-AutoSize` on Windows, where it works.
+
+ImportExcel 7.8.10 tests `AutoFitColumns()` on a single cell when the module loads on Linux.
+If that call throws, the module sets `$env:NoAutoSize` to `True` and prints a warning.
+`Export-Excel -AutoSize` then skips the width calculation. Clearing the variable would
+only cause the same failing call to run again.
+
+The bundled EPPlus 4.5.3.2 uses `System.Drawing.Common` to measure text in the cell's font.
+Calling `AutoFitColumns()` directly in Ubuntu exposed two problems hidden by the warning.
+
+1. The runtime looked for `gdiplus.dll`. Ubuntu's `libgdiplus` package supplied
+   `libgdiplus.so`. With the package and its dependencies unpacked in a temporary directory
+   and on the library search path, the call still raised `DllNotFoundException`.
+2. A temporary filename alias let the loader find the library. The next error said
+   `System.Drawing.Common` was unsupported on non-Windows platforms.
+   [Microsoft removed the Unix compatibility switch in .NET 7](https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/7.0/system-drawing).
+   Installing the packages suggested by the warning cannot resolve this second issue.
+
+**Export comparison, 2026-12-31.** Each test wrote `Short` and `Much longer text for the width comparison`
+in separate columns, saved the workbook and reopened it. The numbers are the two stored
+column widths, rounded to two decimals. The long text survived every round trip.
+
+| Environment | `-AutoSize` | Explicit widths | Estimated widths |
+| --- | --- | --- | --- |
+| Windows, PowerShell 7.6.11, .NET 10.0.16 | 9.14 / 39.24 | 12 / 45 | 10 / 43 |
+| Ubuntu in WSL2, PowerShell 7.7.1, .NET 11.0.1 | 9.14 / 9.14 | 12 / 45 | 10 / 43 |
+| Ubuntu container, PowerShell 7.6.11, .NET 10.0.16 | 9.14 / 9.14 | 12 / 45 | 10 / 43 |
+
+**Options for future Linux exports**
+
+- For known layouts, keep setting widths explicitly, for example `$worksheet.Column(1).Width = 12`.
+- For variable data, use `-AutoSize` where available and fall back to an estimate when
+  `$env:NoAutoSize` is set. The test took the longest formatted `.Text` in each column,
+  added two characters and limited the result to 10–60. This ignores differences in glyph
+  widths, so check representative values before choosing limits.
+- If font-aware sizing becomes a requirement, evaluate a compatible ImportExcel release
+  using [the text measurement introduced in EPPlus 6](https://github.com/EPPlusSoftware/EPPlus/wiki/Autofit-columns).
+  Check API compatibility, dependencies and licensing before changing the bundled library.
+  This option was not tested.
 
 ### Before changing the PowerShell side
 

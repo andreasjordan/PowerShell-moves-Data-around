@@ -356,6 +356,14 @@ If you are installing both repositories, see
 [Sharing one WSL2 installation with the sibling repository](#sharing-one-wsl2-installation-with-the-sibling-repository).
 
 
+### ImportExcel warning in WSL2
+
+If you see `ImportExcel Module Cannot Autosize` in Ubuntu, you can continue the setup.
+The [sample data script](05_sample_data_setup.ps1) sets column widths explicitly. Demos 01
+and 05 use automatic sizing on Windows. The Linux packages suggested in the warning do
+not restore automatic sizing on the tested .NET versions. See
+[why AutoSize fails and which alternatives work](VERSIONS.md#importexcel-column-widths-on-linux).
+
 ### Start the demo
 
 Execute `start_demo.ps1` in a non-elevated PowerShell. It starts the containers, waits until the
