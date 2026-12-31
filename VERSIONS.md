@@ -6,34 +6,46 @@ next upgrade, refreshed by hand now and then — **a dated snapshot, not an inst
 installs stays where it is: `modules.txt`, `docker/docker-compose.yaml`, the setup scripts and the
 `Import-*Library` functions. When one of those changes a version, this page changes in the same commit.
 
-**Last refreshed: 2026-12-06**, on the owner's machine, Windows 11 with WSL2. On that day `verify/`
-passed in both repositories, run from Windows against the lab. It does not run inside WSL2, so for
-that side *Tested* means installed; the setup's `06_test_connections` checks it at its next run.
+## Verification on 2026-12-31
+
+Both labs ran in turn on Windows 11 against containers in the same Ubuntu distribution.
+Each Windows run covered all seven scripts in [verify/](verify/README.md). The additional WSL2
+runs used the same databases. The event streaming scripts call `wsl` from Windows to control
+the shop.
+
+| Repository | Full run on Windows | Additional checks in WSL2 |
+| --- | --- | --- |
+| PowerShell | 7.6.11 · 234/234 | 7.7.1 · 125/125 in `lib_grid.ps1` |
+| Python | 3.15.3 · 194/194 | 3.14.11 · 160/160 in scenarios 01–05 and `lib_grid.py` |
+
+Both connection checks passed on Windows and in WSL2. The counts cover the verification
+scripts. The interactive demos were not run.
 
 ## How to read it
 
-- **Set in** is where the version is decided. **Pinned** means a file names the exact version.
-  Everything else floats, and the entry says how: **with apt** moves on every run of the setup,
-  **first install** takes the newest on the day it is installed and then stays, **yours** is whatever
-  the machine has. A fresh clone gets a floating version that nobody has tested.
-- **Tested** is what was installed on the date above unless the row gives a later date.
-- **Newest in line** keeps the major version — a patch or a CU, usually cheap. **Newest** is the newest
-  release there is, which is what an upgrade weekend is for.
-- **Decision** is *stays* with the reason, *update*, or *open* while nobody has decided. Where a
-  floating version will move by itself, it says when.
+- **Set in** identifies the source. A pin selects a release or release line. **With apt** uses
+  Ubuntu's configured repositories. **First install** keeps the existing installation on a
+  rerun. **Yours** means the setup expects it on the host.
+- **Tested** records the environment used for the runs above. Where a package and a loaded
+  library differ, the notes give both versions.
+- **Newest in line** follows the selected release line or package channel. **Newest** includes
+  later stable lines (LTS for Ubuntu). These columns record availability on 2026-12-31.
+- **Decision** records what to keep or change. Open upgrades and the checks they need are
+  described below.
 
 ## Infrastructure — the same in both repositories
 
-This section is the same text in the sibling's `VERSIONS.md`. The two stacks run the same images on
-one WSL2 and are compared side by side, so refresh it in a session that has both repositories open.
+The stacks share the services below. Each repository has its own volumes and photoservice.
+Stop one stack before starting the other because they publish the same ports.
 
 | What | Set in | Tested | Newest in line | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
-| WSL | yours | 2.7.3.0, kernel 6.6.114.1 | 2.7.14 | 3.0.5 | open |
-| Ubuntu in WSL2 | yours; `00_check_host.ps1` suggests 24.04 | 24.04.4 LTS | 24.04.5 | 26.04.1 LTS | open |
-| Docker Engine | with apt, `02_wsl2_setup.sh` | 29.7.2 | 29.10.1 | 29.10.1 | moves with the next setup run |
-| Docker Compose | with apt, `02_wsl2_setup.sh` | 5.4.0 | 5.8.1 | 5.8.1 | moves with the next setup run |
-| 7-Zip in WSL2 | with apt, `02_wsl2_setup.sh` | 23.01 | 23.01 | 26.06 | follows Ubuntu, which ships 23.01 |
+| WSL | yours | 3.0.5.0, kernel 6.18.58.1 | 3.0.5 | the same | keep the tested host version |
+| Ubuntu in WSL2 | yours, `00_check_host.ps1` suggests 24.04 | 24.04.5 LTS | 24.04.5 | 26.04.1 LTS | keep 24.04 pending a separate setup test |
+| Docker Engine | with apt, `02_wsl2_setup.sh` | 29.10.2 | 29.10.2 | the same | follow the Docker apt repository |
+| Docker Compose | with apt, `02_wsl2_setup.sh` | 5.8.1 | 5.8.1 | the same | follow the Docker apt repository |
+| Docker Buildx | with apt, explicitly installed by the PowerShell setup | 0.39.1 | 0.39.1 | the same | needed to build the PowerShell shop |
+| 7-Zip in WSL2 | with apt, `p7zip-full` provides `7za` via `7zip` | 23.01 | 23.01 | 26.07 | keep Ubuntu's package for sample extraction |
 | SQL Server | pinned, `2025-CU11-GDR1-ubuntu-24.04` | 17.0.5075.4, CU11 + GDR | 17.0.5075.4 | the same | updated 2026-12-31 ([KB5133577](https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2025/build-versions)) |
 | Oracle AI Database Free | pinned, `23.26.4.0` | 23.26.4.0 | 23.26.4.0 | 23.26.4.0 | stays: the newest, moved from Express Edition 21c on 2026-12-05 |
 | PostgreSQL with PostGIS | `postgis/postgis:18-3.7` pins both release lines, patch versions float | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 18.7, PostGIS 3.7.0 | PostgreSQL 19.0, as `19-3.7` | stay on PostgreSQL 18, updated 2026-12-31 |
@@ -41,6 +53,15 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 | MongoDB | pinned, `7.0.50` | 7.0.50 | 7.0.50 | 9.0.9 | updated 2026-12-31 within 7.0, supported until 2027-08-31 |
 | Redpanda | pinned, `v26.3.2` | 26.3.2 | 26.3.2 | the same | updated 2026-12-31 |
 | Redpanda Console | pinned, `v3.15.0` | 3.15.0 | 3.15.0 | the same | updated 2026-12-31 |
+
+### Open upgrades
+
+- **Ubuntu 26.04 LTS** needs a separate distribution to check both setups, the Microsoft
+  packages and Docker without disturbing the shared 24.04 installation.
+- **PostgreSQL 19** needs a fresh volume. Check the initialization scripts and geometry
+  round trips with PostGIS before moving both labs.
+- **MongoDB** stays on 7.0 for now. Choose a successor before 2027-08-31 and test a fresh
+  volume with both Mdbc and PyMongo. The newest image alone does not establish compatibility.
 
 ### Before changing the infrastructure
 
@@ -71,24 +92,40 @@ one WSL2 and are compared side by side, so refresh it in a session that has both
 
 ## PowerShell side — this repository
 
+Unless a row names a platform, its tested module or driver version applies to Windows and WSL2.
+The shop uses only the subset listed below. The host checks and static analysis run on Windows.
+
 | What | Set in | Tested | Newest in line | Newest | Decision |
 | --- | --- | --- | --- | --- | --- |
 | PowerShell on Windows | yours, `00_check_host.ps1` requires 7.6 or later | 7.6.11 on .NET 10.0.16 | 7.6.11 | 7.7.1 | minimum raised to 7.6 LTS on 2026-12-31 |
 | PowerShell in WSL2 | with apt, `02_wsl2_setup.sh` | 7.7.1 on .NET 11.0.1 | 7.7.1 | 7.7.1 | checked 2026-12-31 |
 | PowerShell in the photoservice container | pinned in [docker/photoservice/Dockerfile](docker/photoservice/Dockerfile) on Ubuntu 24.04 | 7.6.11 on .NET 10.0.16 | 7.6.11 | 7.7.1 | stay on 7.6 LTS, updated 2026-12-31 |
-| `System.Data.SqlClient` | comes with PowerShell | 4.9.1 | — | — | stays: the legacy client is deliberate, see `AGENTS.md` |
-| PSFramework | `modules.txt`; first install in WSL2, yours on Windows | 1.14.457 | 1.15.479 | 1.15.479 | open |
+| `System.Data.SqlClient` | comes with PowerShell | 4.9.1 | 4.9.1 | 4.9.1 | use the bundled client, see `AGENTS.md` |
+| PSFramework | `modules.txt`; first install in WSL2, yours on Windows | 1.15.479 | 1.15.479 | the same | updated the Windows user installation |
 | ImportExcel | `modules.txt`; first install in WSL2, yours on Windows | 7.8.10 | 7.8.10 | 7.8.10 | stays: the newest |
-| Mdbc | `modules.txt`; first install in WSL2, yours on Windows | 7.1.0 in WSL2, 7.0.0 on Windows | 7.1.0 | 7.1.0 | open |
+| Mdbc | `modules.txt`; first install in WSL2, yours on Windows | 7.1.0 | 7.1.0 | the same | keep the same version on both hosts and in the shop |
 | Microsoft.PowerShell.ConsoleGuiTools | `modules.txt`; first install in WSL2, yours on Windows | 0.7.7 | 0.7.7 | 0.7.7 | stays: the newest |
 | Oracle.ManagedDataAccess.Core | pinned, `lib/Import-OraLibrary.ps1` | 23.26.401 | 23.26.401 | 23.26.401 | stays: the newest |
 | Npgsql | pinned, `lib/Import-PgLibrary.ps1` | 10.0.4 | 10.0.4 | 11.0.0 | updated 2026-12-31, stay on 10 for PowerShell 7.6 (see below) |
 | Microsoft.Extensions.Logging.Abstractions | pinned, `lib/Import-PgLibrary.ps1` | 10.0.16 on Windows and in the shop, 11.0.1 in WSL2 | 10.0.16 | 11.0.1 | updated the download to 10.0.16 on 2026-12-31 |
 | Confluent.Kafka with librdkafka.redist | pinned, `lib/Import-KfkLibrary.ps1` | 2.16.0 | 2.16.0 | the same | updated both packages on 2026-12-31 |
-| 7-Zip on Windows | yours; `05_sample_data_setup.ps1` needs it only to unpack a download | 26.06 | 26.06 | 26.06 | stays: the newest |
-| PSScriptAnalyzer | yours; the static check in `AGENTS.md`, not installed by the setup | 1.24.0 | 1.25.0 | 1.25.0 | open |
+| 7-Zip on Windows | yours; `05_sample_data_setup.ps1` needs it only to unpack a download | 26.07 | 26.07 | the same | checked sample extraction |
+| PSScriptAnalyzer | yours; the static check in `AGENTS.md`, not installed by the setup | 1.25.0 | 1.25.0 | the same | no findings with the repository settings |
 
-The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 like WSL2 does.
+### What the shop loaded
+
+The shop imported PSFramework 1.15.479 and Mdbc 7.1.0 from WSL2. Its read-only `lib/` mount
+provided Npgsql 10.0.4, Logging.Abstractions 10.0.16, Confluent.Kafka 2.16.0 and native
+librdkafka 2.16.0. The running shop's `/proc/1/maps` confirmed the paths of all four libraries.
+
+### Open checks
+
+- **Npgsql 11** remains blocked on the minimum supported PowerShell. The isolated test below
+  failed before the query ran. The verification counts above are for Npgsql 10.0.4.
+- **ImportExcel on Ubuntu** warned that automatic column sizing was unavailable. In a separate
+  `Export-Excel -AutoSize` check, the short and long columns reopened at widths 9.14 and 39.24
+  on Windows and 9.14 and 9.14 in WSL2. The long cell retained its text on both systems.
+  Demos 01 and 05 use this feature on Windows. Revisit sizing if those exports move to Linux.
 
 ### Before changing the PowerShell side
 
@@ -133,11 +170,11 @@ The photoservice container mounts the modules of WSL2, so it runs Mdbc 7.1.0 lik
 
 ## How to refresh it
 
-In one session with both repositories open and the lab running, because the server versions are read
-from the containers.
+Open both repositories. Start one stack at a time to read the server versions and check each shop.
 
-1. **Tested.** On Windows: `$PSVersionTable`, `Get-Module -ListAvailable` for the modules, and the
-   `ProductVersion` of the files in `lib/`. Inside WSL2: `dpkg-query -W` for what apt installed,
+1. **Tested.** On Windows: `$PSVersionTable`, `Get-Module` after importing the modules, and the
+   `ProductVersion` of each loaded assembly at its `Location`. Check the native Kafka version too.
+   Inside WSL2: `dpkg-query -W` for what apt installed,
    `pwsh` with its modules, `docker version`. From the containers: `SERVERPROPERTY('ProductVersion')`,
    `v$version`, `version()` with `postgis_lib_version()`, `db.version()`, `rpk version`, and
    `$PSVersionTable` in the photoservice container. `docker image inspect` names the version of most
@@ -145,5 +182,6 @@ from the containers.
 2. **Newest.** endoflife.date for the release lines and their support dates; the registries for the
    image tags — Docker Hub, `mcr.microsoft.com/v2/<repository>/tags/list`, container-registry.oracle.com;
    nuget.org and the PowerShell Gallery for the libraries.
-3. Run `verify/` in both repositories, so that *Tested* is true, and change the date at the top.
+3. Run `verify/` on Windows for each stack. Record additional WSL2 checks separately. Update the
+   dates, counts and shared infrastructure section in both files together.
 4. Leave a decision that is not *open* alone, unless its reason has changed.
